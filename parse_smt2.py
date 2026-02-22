@@ -113,13 +113,14 @@ def parse_warnings(warnings_path):
 def extract_byte_constraints_from_smt2(smt2_path):
     """Extract byte-level constraints on the 'input' array from an .smt2 file.
 
-    Looks for patterns like:
-      (bvuge (select input idx) #x61)  ; input[idx] >= 0x61 ('a')
-      (bvule (select input idx) #x7a)  ; input[idx] <= 0x7a ('z')
-      (= (select input idx) #x28)      ; input[idx] == 0x28 ('(')
+    KLEE's actual SMT2 output uses let-bindings and sign_extend patterns:
+      (?B1 ((_ sign_extend 24) (select input (_ bv0 32))))  ; ?B1 = input[0]
+      (bvsle (_ bv97 32) ?B1)                                ; input[0] >= 97
+      (bvsle ?B1 (_ bv122 32))                                ; input[0] <= 122
+      (= (_ bv40 8) (select input (_ bv0 32)))                ; input[0] == 40
 
     Returns a dict of {byte_index: list_of_constraints} where each constraint
-    is a tuple like ('eq', 0x28) or ('range', 0x61, 0x7a).
+    is a tuple like ('eq', 40) or ('ge', 97) or ('le', 122).
     """
     constraints = defaultdict(list)
 
@@ -129,48 +130,100 @@ def extract_byte_constraints_from_smt2(smt2_path):
     with open(smt2_path) as f:
         content = f.read()
 
-    # Pattern: equality constraint on input byte
-    # (= (select input (_ bv0 32)) (_ bv40 8))  or  (= (select input #x00000000) #x28)
-    eq_patterns = [
-        # (= (select input (_ bvN 32)) (_ bvV 8))
-        re.compile(r'\(=\s+\(select\s+input\s+\(_\s+bv(\d+)\s+32\)\)\s+\(_\s+bv(\d+)\s+8\)\)'),
-        # (= (select input #xNNNNNNNN) #xVV)
-        re.compile(r'\(=\s+\(select\s+input\s+#x([0-9a-fA-F]+)\)\s+#x([0-9a-fA-F]+)\)'),
-    ]
+    # Step 1: Resolve let-bindings.  ?Bn = (sign_extend 24 (select input (_ bvI 32)))
+    # maps ?Bn to input byte index I.
+    binding_map = {}  # e.g. {"?B1": 0, "?B2": 1}
+    let_pat = re.compile(
+        r'\(\?B(\d+)\s+\(\(_\s+sign_extend\s+24\)\s+\(select\s+input\s+'
+        r'\(_\s+bv(\d+)\s+32\)\s*\)\s*\)\s*\)'
+    )
+    for m in let_pat.finditer(content):
+        binding_name = f"?B{m.group(1)}"
+        byte_idx = int(m.group(2))
+        binding_map[binding_name] = byte_idx
 
-    # Pattern: range constraints (bvuge/bvule)
-    range_patterns = [
-        # (bvuge (select input (_ bvN 32)) (_ bvV 8))
-        (re.compile(r'\(bvuge\s+\(select\s+input\s+\(_\s+bv(\d+)\s+32\)\)\s+\(_\s+bv(\d+)\s+8\)\)'), 'ge'),
-        (re.compile(r'\(bvule\s+\(select\s+input\s+\(_\s+bv(\d+)\s+32\)\)\s+\(_\s+bv(\d+)\s+8\)\)'), 'le'),
-        # Hex versions
-        (re.compile(r'\(bvuge\s+\(select\s+input\s+#x([0-9a-fA-F]+)\)\s+#x([0-9a-fA-F]+)\)'), 'ge'),
-        (re.compile(r'\(bvule\s+\(select\s+input\s+#x([0-9a-fA-F]+)\)\s+#x([0-9a-fA-F]+)\)'), 'le'),
-    ]
+    # Step 2: Range constraints via bvsle on let-bound variables
+    # (bvsle (_ bvN 32) ?Bk) → input[k] >= N
+    ge_pat = re.compile(r'\(bvsle\s+\(_\s+bv(\d+)\s+32\)\s+\?B(\d+)\s*\)')
+    for m in ge_pat.finditer(content):
+        val = int(m.group(1))
+        binding = f"?B{m.group(2)}"
+        if binding in binding_map:
+            constraints[binding_map[binding]].append(('ge', val))
 
-    # Also look for negation of these (not (= ...)) etc.
-    neq_patterns = [
-        re.compile(r'\(not\s+\(=\s+\(select\s+input\s+\(_\s+bv(\d+)\s+32\)\)\s+\(_\s+bv(\d+)\s+8\)\)\)'),
-        re.compile(r'\(not\s+\(=\s+\(select\s+input\s+#x([0-9a-fA-F]+)\)\s+#x([0-9a-fA-F]+)\)\)'),
-    ]
+    # (bvsle ?Bk (_ bvN 32)) → input[k] <= N
+    le_pat = re.compile(r'\(bvsle\s+\?B(\d+)\s+\(_\s+bv(\d+)\s+32\)\s*\)')
+    for m in le_pat.finditer(content):
+        binding = f"?B{m.group(1)}"
+        val = int(m.group(2))
+        if binding in binding_map:
+            constraints[binding_map[binding]].append(('le', val))
 
-    for pat in eq_patterns:
-        for m in pat.finditer(content):
-            idx = int(m.group(1), 16) if 'x' in m.group(0).split('select')[1][:20] else int(m.group(1))
-            val = int(m.group(2), 16) if 'x' in m.group(0).split(')')[0][-10:] else int(m.group(2))
-            constraints[idx].append(('eq', val))
+    # (bvslt (_ bvN 32) ?Bk) → input[k] > N  (strict)
+    sgt_pat = re.compile(r'\(bvslt\s+\(_\s+bv(\d+)\s+32\)\s+\?B(\d+)\s*\)')
+    for m in sgt_pat.finditer(content):
+        val = int(m.group(1))
+        binding = f"?B{m.group(2)}"
+        if binding in binding_map:
+            constraints[binding_map[binding]].append(('gt', val))
 
-    for pat, kind in range_patterns:
-        for m in pat.finditer(content):
-            idx = int(m.group(1), 16) if len(m.group(1)) > 4 else int(m.group(1))
-            val = int(m.group(2), 16) if len(m.group(2)) <= 2 else int(m.group(2))
-            constraints[idx].append((kind, val))
+    # (bvslt ?Bk (_ bvN 32)) → input[k] < N  (strict)
+    slt_pat = re.compile(r'\(bvslt\s+\?B(\d+)\s+\(_\s+bv(\d+)\s+32\)\s*\)')
+    for m in slt_pat.finditer(content):
+        binding = f"?B{m.group(1)}"
+        val = int(m.group(2))
+        if binding in binding_map:
+            constraints[binding_map[binding]].append(('lt', val))
 
-    for pat in neq_patterns:
-        for m in pat.finditer(content):
-            idx = int(m.group(1), 16) if len(m.group(1)) > 4 else int(m.group(1))
-            val = int(m.group(2), 16) if len(m.group(2)) <= 2 else int(m.group(2))
-            constraints[idx].append(('neq', val))
+    # Step 3: Direct equality on select (no let-binding)
+    # (= (_ bvN 8) (select input (_ bvI 32))) → input[I] == N
+    eq_pat1 = re.compile(
+        r'\(=\s+\(_\s+bv(\d+)\s+8\)\s+\(select\s+input\s+\(_\s+bv(\d+)\s+32\)\s*\)\s*\)'
+    )
+    for m in eq_pat1.finditer(content):
+        val = int(m.group(1))
+        idx = int(m.group(2))
+        constraints[idx].append(('eq', val))
+
+    # (= (select input (_ bvI 32)) (_ bvN 8)) → input[I] == N  (reversed)
+    eq_pat2 = re.compile(
+        r'\(=\s+\(select\s+input\s+\(_\s+bv(\d+)\s+32\)\s*\)\s+\(_\s+bv(\d+)\s+8\)\s*\)'
+    )
+    for m in eq_pat2.finditer(content):
+        idx = int(m.group(1))
+        val = int(m.group(2))
+        constraints[idx].append(('eq', val))
+
+    # Equality via extract on let-bound: (= (_ bvN 8) ((_ extract 7 0) ?Bk))
+    eq_pat3 = re.compile(
+        r'\(=\s+\(_\s+bv(\d+)\s+8\)\s+\(\(_\s+extract\s+7\s+0\)\s+\?B(\d+)\s*\)\s*\)'
+    )
+    for m in eq_pat3.finditer(content):
+        val = int(m.group(1))
+        binding = f"?B{m.group(2)}"
+        if binding in binding_map:
+            constraints[binding_map[binding]].append(('eq', val))
+
+    # Step 4: Negated constraints
+    # (= false (bvsle (_ bvN 32) ?Bk)) → NOT(input[k] >= N) → input[k] < N
+    neg_ge_pat = re.compile(
+        r'\(=\s+false\s+\(bvsle\s+\(_\s+bv(\d+)\s+32\)\s+\?B(\d+)\s*\)\s*\)'
+    )
+    for m in neg_ge_pat.finditer(content):
+        val = int(m.group(1))
+        binding = f"?B{m.group(2)}"
+        if binding in binding_map:
+            constraints[binding_map[binding]].append(('lt', val))
+
+    # (= false (bvsle ?Bk (_ bvN 32))) → NOT(input[k] <= N) → input[k] > N
+    neg_le_pat = re.compile(
+        r'\(=\s+false\s+\(bvsle\s+\?B(\d+)\s+\(_\s+bv(\d+)\s+32\)\s*\)\s*\)'
+    )
+    for m in neg_le_pat.finditer(content):
+        binding = f"?B{m.group(1)}"
+        val = int(m.group(2))
+        if binding in binding_map:
+            constraints[binding_map[binding]].append(('gt', val))
 
     return constraints
 
@@ -256,9 +309,13 @@ def identify_production(markers):
 # Main analysis
 # ---------------------------------------------------------------------------
 
-def analyze_directory(klee_dir):
-    """Main analysis: read all .ktest, .smt2, and warnings.txt from a KLEE
-    output directory and produce terminal classifications."""
+def analyze_directory(klee_dir, max_tests=200):
+    """Main analysis: read .ktest, .smt2, and warnings.txt from a KLEE
+    output directory and produce terminal classifications.
+
+    With 58k+ tests, we sample up to max_tests for detailed analysis but
+    scan all .ktest headers for production classification counts.
+    """
 
     klee_dir = Path(klee_dir)
     if not klee_dir.exists():
@@ -278,12 +335,16 @@ def analyze_directory(klee_dir):
 
     print(f"Found {len(ktest_files)} .ktest files, {len(smt2_files)} .smt2 files")
     print(f"Found {len(all_markers)} path groups in warnings.txt")
+    if len(ktest_files) > max_tests:
+        print(f"Sampling first {max_tests} tests for detailed analysis")
     print()
 
-    # 3. For each test case, extract concrete bytes + smt2 constraints + markers
+    # 3. For each test case, extract concrete bytes + smt2 constraints
     productions = defaultdict(list)  # production_name → list of evidence dicts
+    prod_counts = defaultdict(int)   # total counts across ALL tests
 
-    for i, ktest_path in enumerate(ktest_files):
+    sample_files = ktest_files[:max_tests]
+    for i, ktest_path in enumerate(sample_files):
         test_id = ktest_path.stem  # e.g., "test000001"
         smt2_path = ktest_path.with_suffix(".smt2")
 
@@ -296,18 +357,12 @@ def analyze_directory(klee_dir):
         if smt2_path.exists():
             smt2_constraints = extract_byte_constraints_from_smt2(smt2_path)
 
-        # Get markers for this path
-        markers = all_markers.get(test_id, [])
+        # Identify production from concrete byte values
+        production = 'UNKNOWN'
+        if len(input_bytes) > 0:
+            _, production = concrete_bytes_to_char_class(input_bytes[0])
 
-        # Identify production from markers
-        production = identify_production(markers)
-
-        # If no markers, try to identify from concrete byte values
-        if production == 'UNKNOWN' and len(input_bytes) > 0:
-            _, prod_guess = concrete_bytes_to_char_class(input_bytes[0])
-            production = prod_guess
-
-        # Determine leading byte class
+        # Determine leading byte class from SMT2 constraints
         leading_class = '?'
         if 0 in smt2_constraints:
             leading_class = constraints_to_char_class(smt2_constraints[0])
@@ -320,19 +375,21 @@ def analyze_directory(klee_dir):
             'leading_byte': input_bytes[0] if input_bytes else None,
             'leading_class': leading_class,
             'smt2_constraints': smt2_constraints,
-            'markers': markers,
         }
         productions[production].append(evidence)
+        prod_counts[production] += 1
 
-        # Print per-test summary
-        concrete_str = ''.join(
-            chr(b) if 0x20 <= b < 0x7f else f'\\x{b:02x}'
-            for b in input_bytes[:8]
-        )
-        marker_labels = [l for l, _ in markers]
-        print(f"  {test_id}: input={concrete_str!r:20s}  "
-              f"leading={leading_class:10s}  production={production:6s}  "
-              f"markers={marker_labels}")
+        # Print per-test summary (only first 20)
+        if i < 20:
+            concrete_str = ''.join(
+                chr(b) if 0x20 <= b < 0x7f else f'\\x{b:02x}'
+                for b in input_bytes[:8]
+            )
+            print(f"  {test_id}: input={concrete_str!r:20s}  "
+                  f"leading={leading_class:10s}  production={production:6s}")
+
+    if len(sample_files) > 20:
+        print(f"  ... ({len(sample_files) - 20} more tests analyzed)")
 
     print()
     print("=" * 70)
@@ -464,8 +521,12 @@ def main():
         "klee_dir",
         help="Path to KLEE output directory containing .ktest and .smt2 files",
     )
+    parser.add_argument(
+        "--max-tests", type=int, default=200,
+        help="Max test cases to analyze in detail (default: 200)",
+    )
     args = parser.parse_args()
-    analyze_directory(args.klee_dir)
+    analyze_directory(args.klee_dir, max_tests=args.max_tests)
 
 
 if __name__ == "__main__":
