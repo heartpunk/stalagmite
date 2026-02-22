@@ -63,16 +63,15 @@ klee --output-dir=/stalagmite/data/'"$OUTPUT_DIR"' \
 echo "" &&
 echo "========================================" &&
 echo "[results] Generated test cases:" &&
-ls -1 /stalagmite/data/'"$OUTPUT_DIR"'/*.ktest 2>/dev/null | wc -l &&
+find /stalagmite/data/'"$OUTPUT_DIR"' -name "*.ktest" | wc -l &&
 echo "[results] Generated SMT2 files:" &&
-ls -1 /stalagmite/data/'"$OUTPUT_DIR"'/*.smt2 2>/dev/null | wc -l &&
+find /stalagmite/data/'"$OUTPUT_DIR"' -name "*.smt2" | wc -l &&
 
 echo "" &&
-echo "[results] Test case details (concrete byte inputs):" &&
-for f in /stalagmite/data/'"$OUTPUT_DIR"'/*.ktest; do
+echo "[results] Sample test cases (first 10):" &&
+for f in $(find /stalagmite/data/'"$OUTPUT_DIR"' -name "*.ktest" | sort | head -10); do
   echo "--- $(basename "$f") ---"
-  ktest-tool "$f" 2>/dev/null | head -20
-  echo ""
+  ktest-tool "$f" 2>/dev/null | head -15
 done &&
 
 echo "[results] Constraint log markers:" &&
@@ -80,22 +79,21 @@ if [ -f /stalagmite/data/'"$OUTPUT_DIR"'/warnings.txt ]; then
   echo "Total constraint markers:"
   grep -c "\[CONSTRAINT\]" /stalagmite/data/'"$OUTPUT_DIR"'/warnings.txt || echo "0"
   echo ""
-  echo "All constraint markers:"
-  grep "\[CONSTRAINT\]" /stalagmite/data/'"$OUTPUT_DIR"'/warnings.txt || echo "(none)"
+  echo "Unique marker labels:"
+  grep -oP "\[CONSTRAINT\] \w+" /stalagmite/data/'"$OUTPUT_DIR"'/warnings.txt | sort | uniq -c | sort -rn
 else
   echo "No warnings.txt found"
 fi &&
 
 echo "" &&
-echo "[results] SMT2 file sizes (larger = more complex constraints):" &&
-ls -lhS /stalagmite/data/'"$OUTPUT_DIR"'/*.smt2 2>/dev/null | head -10 &&
+echo "[results] SMT2 file sizes (top 10 largest):" &&
+find /stalagmite/data/'"$OUTPUT_DIR"' -name "*.smt2" -exec ls -lhS {} + 2>/dev/null | head -10 &&
 
 echo "" &&
-echo "[results] First 50 lines of each .smt2 file:" &&
-for f in /stalagmite/data/'"$OUTPUT_DIR"'/*.smt2; do
+echo "[results] Sample .smt2 files (first 5):" &&
+for f in $(find /stalagmite/data/'"$OUTPUT_DIR"' -name "*.smt2" | sort | head -5); do
   echo "=== $(basename "$f") ==="
-  head -50 "$f"
-  echo "..."
+  cat "$f"
   echo ""
 done'
 
