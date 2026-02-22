@@ -41,9 +41,10 @@ def parse_ktest(path):
         for _ in range(num_args):
             arg_len = struct.unpack(">I", f.read(4))[0]
             f.read(arg_len)  # skip arg string
-        # Symex path length (v3+)
-        if version >= 3:
-            f.read(4)  # skip
+        # symArgvs + symArgvLen (v2+)
+        if version >= 2:
+            f.read(4)  # symArgvs
+            f.read(4)  # symArgvLen
         # Number of objects
         num_objects = struct.unpack(">I", f.read(4))[0]
         for _ in range(num_objects):
@@ -360,17 +361,23 @@ def analyze_directory(klee_dir, max_tests=200):
         if smt2_path.exists():
             smt2_constraints = extract_byte_constraints_from_smt2(smt2_path)
 
-        # Identify production from concrete byte values
-        production = 'UNKNOWN'
-        if len(input_bytes) > 0:
-            _, production = concrete_bytes_to_char_class(input_bytes[0])
-
         # Determine leading byte class from SMT2 constraints
         leading_class = '?'
         if 0 in smt2_constraints:
             leading_class = constraints_to_char_class(smt2_constraints[0])
         elif len(input_bytes) > 0:
             leading_class, _ = concrete_bytes_to_char_class(input_bytes[0])
+
+        # Identify production from concrete byte values or SMT2 class
+        production = 'UNKNOWN'
+        if len(input_bytes) > 0:
+            _, production = concrete_bytes_to_char_class(input_bytes[0])
+        elif leading_class in ('[a-z]',):
+            production = 'ID'
+        elif leading_class in ('[0-9]',):
+            production = 'INT'
+        elif leading_class == "'('":
+            production = 'LPAR'
 
         evidence = {
             'test_id': test_id,
