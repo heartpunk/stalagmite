@@ -10,6 +10,9 @@ RUN apt update && \
 			libcap-dev \
 			git \
 			cmake \
+			pkg-config \
+			ninja-build \
+			libcairo2-dev \
 			libncurses5-dev \
 			unzip \
 			libtcmalloc-minimal4 \
@@ -31,6 +34,7 @@ RUN apt update && \
 			llvm-11-dev \
 			llvm-11-tools \
 			time && \
+		pip3 install meson && \
 		pip3 install \
 			wllvm \
 			z3-solver \
