@@ -249,12 +249,9 @@ def constraints_to_char_class(constraint_list):
         elif kind == 'neq':
             neq_vals.append(val)
 
-    if eq_vals:
-        chars = [chr(v) if 0x20 <= v < 0x7f else f'0x{v:02x}' for v in eq_vals]
-        if len(chars) == 1:
-            return f"'{chars[0]}'"
-        return '{' + ', '.join(f"'{c}'" for c in chars) + '}'
-
+    # Prefer range constraints over concrete equalities — an 'eq' alongside
+    # range bounds is typically a concrete witness (from extract), not a domain
+    # constraint.
     if ge_val is not None and le_val is not None:
         lo = chr(ge_val) if 0x20 <= ge_val < 0x7f else f'0x{ge_val:02x}'
         hi = chr(le_val) if 0x20 <= le_val < 0x7f else f'0x{le_val:02x}'
@@ -267,6 +264,12 @@ def constraints_to_char_class(constraint_list):
     if le_val is not None:
         hi = chr(le_val) if 0x20 <= le_val < 0x7f else f'0x{le_val:02x}'
         return f'[...-{hi}]'
+
+    if eq_vals:
+        chars = [chr(v) if 0x20 <= v < 0x7f else f'0x{v:02x}' for v in eq_vals]
+        if len(chars) == 1:
+            return f"'{chars[0]}'"
+        return '{' + ', '.join(f"'{c}'" for c in chars) + '}'
 
     return '?'
 
