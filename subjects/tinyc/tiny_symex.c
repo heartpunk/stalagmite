@@ -188,33 +188,56 @@ node *term()  /* <term> ::= <id> | <int> | <paren_expr> */
 }
 
 node *sum()  /* <sum> ::= <term> | <sum> "+" <term> | <sum> "-" <term> */
-{ node *t, *x = term();
+{ node *t, *x;
+  klee_log_constraint("sum_entry", sym);
+  x = term();
   while (sym == PLUS || sym == MINUS)
-    { t=x; x=new_node(sym==PLUS?ADD:SUB); next_sym(); x->o1=t; x->o2=term(); }
+    { klee_log_constraint("sum_branch_binop", sym);
+      t=x; x=new_node(sym==PLUS?ADD:SUB); next_sym(); x->o1=t; x->o2=term(); }
+  klee_log_constraint("sum_exit", x->kind);
   return x;
 }
 
 node *test()  /* <test> ::= <sum> | <sum> "<" <sum> */
-{ node *t, *x = sum();
+{ node *t, *x;
+  klee_log_constraint("test_entry", sym);
+  x = sum();
   if (sym == LESS)
-    { t=x; x=new_node(LT); next_sym(); x->o1=t; x->o2=sum(); }
+    { klee_log_constraint("test_branch_LESS", sym);
+      t=x; x=new_node(LT); next_sym(); x->o1=t; x->o2=sum(); }
+  klee_log_constraint("test_exit", x->kind);
   return x;
 }
 
 node *expr()  /* <expr> ::= <test> | <id> "=" <expr> */
 { node *t, *x;
-  if (sym != ID) return test();
+  klee_log_constraint("expr_entry", sym);
+  if (sym != ID) {
+    klee_log_constraint("expr_branch_non_ID", sym);
+    x = test();
+    klee_log_constraint("expr_exit", x->kind);
+    return x;
+  }
   x = test();
   if (x->kind == VAR && sym == EQUAL)
-    { t=x; x=new_node(SET); next_sym(); x->o1=t; x->o2=expr(); }
+    { klee_log_constraint_2("expr_branch_ASSIGN", x->kind, sym);
+      t=x; x=new_node(SET); next_sym(); x->o1=t; x->o2=expr(); }
+  else {
+    klee_log_constraint_2("expr_branch_test_only", x->kind, sym);
+  }
+  klee_log_constraint("expr_exit", x->kind);
   return x;
 }
 
 node *paren_expr()  /* <paren_expr> ::= "(" <expr> ")" */
 { node *x;
+  klee_log_constraint("paren_expr_entry", sym);
   if (sym == LPAR) next_sym(); else syntax_error();
+  klee_log_constraint("paren_expr_calls_expr", sym);
   x = expr();
+  klee_log_constraint("paren_expr_returns_expr", x->kind);
   if (sym == RPAR) next_sym(); else syntax_error();
+  klee_log_constraint("paren_expr_exit", x->kind);
   return x;
 }
 
