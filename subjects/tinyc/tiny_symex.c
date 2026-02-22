@@ -1,6 +1,7 @@
 // From cmimid
 #include "klee/klee.h"
 #include "common.h"
+#include "constraint_logger.h"
 
 /* file: "tinyc.c" */
 
@@ -155,9 +156,34 @@ node *paren_expr(); /* forward declaration */
 
 node *term()  /* <term> ::= <id> | <int> | <paren_expr> */
 { node *x;
-  if (sym == ID) { x=new_node(VAR); x->val=id_name[0]-'a'; next_sym(); }
-  else if (sym == INT) { x=new_node(CST); x->val=int_val; next_sym(); }
-  else x = paren_expr();
+
+  // [1] Entry
+  klee_log_constraint("term_entry", sym);
+
+  if (sym == ID) {
+    // [2] Branch
+    klee_log_constraint("term_branch_ID", sym);
+    x=new_node(VAR);
+    x->val=id_name[0]-'a';
+    next_sym();
+  }
+  else if (sym == INT) {
+    // [2] Branch
+    klee_log_constraint("term_branch_INT", sym);
+    x=new_node(CST);
+    x->val=int_val;
+    next_sym();
+  }
+  else {
+    // [3] Call NT
+    klee_log_constraint("term_calls_paren_expr", sym);
+    x = paren_expr();
+    // [4] Return from NT
+    klee_log_constraint("term_returns_from_paren_expr", x->kind);
+  }
+
+  // [5] Exit
+  klee_log_constraint("term_exit", x->kind);
   return x;
 }
 
