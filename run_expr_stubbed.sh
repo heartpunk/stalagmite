@@ -3,7 +3,7 @@ set -eo pipefail
 
 OUTPUT_DIR="klee-expr-stubbed"
 
-echo "[$(date +%H:%M:%S)] === KLEE expr() with test() stubbed (DFS) ==="
+echo "[$(date +%H:%M:%S)] === KLEE expr() with test() stubbed via --override ==="
 
 sudo docker run --rm --entrypoint /bin/bash \
   -v /home/heartpunk/code/stalagmite:/stalagmite-host \
@@ -11,34 +11,42 @@ sudo docker run --rm --entrypoint /bin/bash \
   symbolic-grammar-mining -c 'set -eo pipefail; exec 2>&1;
 cd /stalagmite-host/subjects/tinyc &&
 
-echo "[compile] Compiling tiny_symex.c with next_sym AND test renamed..." &&
+echo "[compile] tiny_symex.c (next_sym renamed, test kept)" &&
 clang-11 -emit-llvm -c -g -O0 \
   -Dmain=parser_main \
   -Dnext_sym=_real_next_sym \
-  -Dtest=_real_test \
   -I/stalagmite-host/subjects/__common__ \
   -I/stalagmite/klee/include \
   tiny_symex.c -o tiny_symex_nomain.bc &&
 
-echo "[compile] Compiling support files..." &&
+echo "[compile] constraint_logger.c" &&
 clang-11 -emit-llvm -c -g -O0 \
   -I/stalagmite-host/subjects/__common__ \
   -I/stalagmite/klee/include \
   ../__common__/constraint_logger.c -o constraint_logger.bc &&
+
+echo "[compile] common.c" &&
 clang-11 -emit-llvm -c -g -O0 \
   -I/stalagmite-host/subjects/__common__ \
   -I/stalagmite/klee/include \
   ../__common__/common.c -o common.bc &&
 
-echo "[compile] Compiling expr_harness_stubbed.c..." &&
+echo "[compile] test_stub.c" &&
+clang-11 -emit-llvm -c -g -O0 \
+  -I/stalagmite-host/subjects/__common__ \
+  -I/stalagmite/klee/include \
+  test_stub.c -o test_stub.bc &&
+
+echo "[compile] expr_harness_stubbed.c" &&
 clang-11 -emit-llvm -c -g -O0 \
   -I/stalagmite-host/subjects/__common__ \
   -I/stalagmite/klee/include \
   expr_harness_stubbed.c -o expr_harness_stubbed.bc &&
 
-echo "[link] Linking..." &&
-llvm-link -o expr_stubbed.bc \
-  expr_harness_stubbed.bc tiny_symex_nomain.bc constraint_logger.bc common.bc &&
+echo "[link] Linking with --override for test_stub..." &&
+llvm-link --override=test_stub.bc \
+  expr_harness_stubbed.bc tiny_symex_nomain.bc constraint_logger.bc common.bc \
+  -o expr_stubbed.bc &&
 
 echo "[klee] Running DFS --recursion-limit=10 --loop-limit=6 --max-time=120s" &&
 rm -rf /stalagmite/data/'"$OUTPUT_DIR"' &&
