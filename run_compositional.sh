@@ -26,7 +26,7 @@ if [ ! -f /stalagmite-host/tools/redirect_recursion.so ]; then
     clang++-11 -shared -fPIC \
         -o /stalagmite-host/tools/redirect_recursion.so \
         /stalagmite-host/tools/redirect_recursion.cpp \
-        $(llvm-config-11 --cxxflags --ldflags --libs core) \
+        $(llvm-config-11 --cxxflags) \
         -fno-rtti
     echo "[plugin] Built successfully"
 else
