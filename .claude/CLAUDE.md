@@ -3,7 +3,10 @@
 ## Version Control
 - Use `jj` (Jujutsu), not `git`, for all VCS operations
 - Incremental commits: one logical change at a time
-- Push to abraxas remote (not origin/GitHub)
+- Push to **both** remotes after each commit:
+  - `jj git push --remote abraxas` (build/test server)
+  - `jj git push --remote fork` (GitHub fork: heartpunk/stalagmite)
+- Do NOT push to `origin` (upstream: leonbett/stalagmite)
 
 ## Python
 - Use `uv` for dependency management, not pip
