@@ -41,22 +41,61 @@ states prevents reaching assign within any timeout. We empirically confirmed:
 
 ## The Solution: NT Stubs
 
-Instead of calling the real `test()` from `expr()`, replace it with:
+Instead of calling the real `test()` from `expr()`, replace it with a stub that
+models test()'s observable interface: it returns a node with symbolic kind and
+sets `sym` to an independently symbolic value.
+
+### Working Pattern (validated)
+
+**Critical**: use global arrays allocated once in `main()`, NOT stack-local
+`klee_make_symbolic`. KLEE reuses stack addresses across calls, causing aliasing
+bugs (contradictory constraints, `invalid klee_assume` errors).
 
 ```c
+// In main() — all symbolic data upfront BEFORE any KLEE forks
+#define MAX_STUB_CALLS 4
+int stub_kind[MAX_STUB_CALLS];   // global arrays, defined in test_stub.c
+int stub_sym[MAX_STUB_CALLS];
+klee_make_symbolic(stub_kind, sizeof(stub_kind), "stub_kind");
+klee_make_symbolic(stub_sym, sizeof(stub_sym), "stub_sym");
+for (int i = 0; i < MAX_STUB_CALLS; i++) {
+    klee_assume(stub_kind[i] == 0 || stub_kind[i] == 1);  // VAR=0, CST=1
+    klee_assume(stub_sym[i] >= 0 && stub_sym[i] <= EOI);
+}
+```
+
+```c
+// In test_stub.c — reads from pre-allocated globals, no klee_make_symbolic
+static int stub_call_idx = 0;
 node *test(void) {
-    int kind;
-    klee_make_symbolic(&kind, sizeof(kind), "test_kind");
-    klee_assume(kind == VAR || kind == CST);
-    node *x = new_node(kind);
-    next_sym();  // advance token stream (test consumed some tokens)
+    int idx = stub_call_idx;
+    if (idx >= MAX_STUB_CALLS) idx = MAX_STUB_CALLS - 1;
+    stub_call_idx++;
+    node *x = new_node(stub_kind[idx]);
+    sym = stub_sym[idx];  // independently symbolic, NOT from token buffer
     return x;
 }
 ```
 
+### Bugs Found Along the Way
+
+1. **Stack-aliasing**: `klee_make_symbolic` on stack locals in test() reuses
+   addresses across calls → KLEE sees contradictions. Fix: global arrays.
+2. **External concretization**: passing symbolic values to `snprintf` or
+   `klee_warning` causes KLEE to concretize them, killing subsequent forks.
+   Fix: `(void)value;` in constraint_logger — log labels only.
+3. **Enum mismatch**: stub had `#define VAR 1` but parser's
+   `enum { VAR, CST, ... }` starts at 0. Off by one → `x->kind == VAR`
+   always false. Fix: match the enum values exactly.
+
+### Results
+
 Now `expr()` calls this stub, gets back immediately, and checks `sym == EQUAL`.
-KLEE explores 2×9 = 18 states (2 kinds × 9 possible next tokens) instead of
+KLEE explores 2×16 = 32 states (2 kinds × 16 possible sym values) instead of
 billions. The assign branch is reachable in **2 stack frames**.
+
+**Run results**: 1298 tests, 1296 completed, 648 ASSIGN hits, 1296 test_only.
+Both branches of expr() fully explored in ~120 seconds.
 
 ## General Pattern
 
@@ -67,16 +106,19 @@ For any NT `A` that calls NT `B`:
    - How many tokens it consumes (or: it advances `sym` to some symbolic value)
    - Side effects on global state (e.g., `id_name`, `int_val`)
 
-2. **Generate a stub for `B`** — a function that:
-   - `klee_make_symbolic` over the return kind
-   - `klee_assume` constrains kind to values observed in step 1
-   - Calls `next_sym()` to advance the token stream
-   - Returns a node with the symbolic kind
+2. **Generate a stub for `B`** — a function with:
+   - Global arrays for return kind and post-call sym, indexed by call counter
+   - All symbolic data allocated in main() before any KLEE forks
+   - `klee_assume` constrains to values observed in step 1
+   - Sets `sym` independently (NOT from a shared token buffer)
 
-3. **Analyze `A` with `B` stubbed** — compile with `-DB=_real_B`, link with stub.
-   KLEE explores only `A`'s own branching logic, never recursing into `B`.
+3. **Link with `llvm-link --override`** — the stub's definition of `B()`
+   replaces the real one. No `-D` renames needed.
 
-4. **Merge results** — grammar rules from all NT analyses combine into the full
+4. **Analyze `A` with `B` stubbed** — KLEE explores only `A`'s own branching
+   logic, never recursing into `B`.
+
+5. **Merge results** — grammar rules from all NT analyses combine into the full
    grammar.
 
 ## This IS the Co-Refinement Loop
@@ -149,6 +191,8 @@ results.
       limitations empirically
 - [x] Targeted harness (force assign prefix) — confirms recursion limit is the
       bottleneck, not search strategy
-- [ ] NT-stub approach for `expr()` with `test()` stubbed — **next step**
+- [x] NT-stub approach for `expr()` with `test()` stubbed — **working!**
+      1298 tests, 648 ASSIGN, both branches explored (2026-02-22)
 - [ ] Generalized stub generation from KLEE summaries
 - [ ] Multi-phase scheduler orchestrating all strategies
+- [ ] Try on other STALAGMITE subjects (calc, json, lisp)

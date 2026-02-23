@@ -254,25 +254,31 @@ node *paren_expr()  /* <paren_expr> ::= "(" <expr> ")" */
 
 node *statement()
 { node *t, *x;
+  __nt_depth++;
+  klee_log_constraint("stmt_entry", sym);
   if (sym == IF_SYM)  /* "if" <paren_expr> <statement> */
-    { x = new_node(IF1);
+    { klee_log_constraint("stmt_branch_IF", sym);
+      x = new_node(IF1);
       next_sym();
       x->o1 = paren_expr();
       x->o2 = statement();
       if (sym == ELSE_SYM)  /* ... "else" <statement> */
-        { x->kind = IF2;
+        { klee_log_constraint("stmt_branch_IF_ELSE", sym);
+          x->kind = IF2;
           next_sym();
           x->o3 = statement();
         }
     }
   else if (sym == WHILE_SYM)  /* "while" <paren_expr> <statement> */
-    { x = new_node(WHILE);
+    { klee_log_constraint("stmt_branch_WHILE", sym);
+      x = new_node(WHILE);
       next_sym();
       x->o1 = paren_expr();
       x->o2 = statement();
     }
   else if (sym == DO_SYM)  /* "do" <statement> "while" <paren_expr> ";" */
-    { x = new_node(DO);
+    { klee_log_constraint("stmt_branch_DO", sym);
+      x = new_node(DO);
       next_sym();
       x->o1 = statement();
       if (sym == WHILE_SYM) next_sym(); else syntax_error();
@@ -280,19 +286,25 @@ node *statement()
       if (sym == SEMI) next_sym(); else syntax_error();
     }
   else if (sym == SEMI)  /* ";" */
-    { x = new_node(EMPTY); next_sym(); }
+    { klee_log_constraint("stmt_branch_EMPTY", sym);
+      x = new_node(EMPTY); next_sym(); }
   else if (sym == LBRA)  /* "{" { <statement> } "}" */
-    { x = new_node(EMPTY);
+    { klee_log_constraint("stmt_branch_BLOCK", sym);
+      x = new_node(EMPTY);
       next_sym();
       while (sym != RBRA)
-        { t=x; x=new_node(SEQ); x->o1=t; x->o2=statement(); }
+        { klee_log_constraint("stmt_block_iter", sym);
+          t=x; x=new_node(SEQ); x->o1=t; x->o2=statement(); }
       next_sym();
     }
   else  /* <expr> ";" */
-    { x = new_node(EXPR);
+    { klee_log_constraint("stmt_branch_EXPR", sym);
+      x = new_node(EXPR);
       x->o1 = expr();
       if (sym == SEMI) next_sym(); else syntax_error();
     }
+  klee_log_constraint("stmt_exit", x->kind);
+  __nt_depth--;
   return x;
 }
 
