@@ -1,20 +1,17 @@
 #!/usr/bin/env python3
 """
-extract_ebnf.py — Extract EBNF grammar rules from KLEE constraint data.
+extract_ebnf.py — Extract EBNF grammar rules from per-test marker replay data.
 
-Reads warnings.txt marker sequences from a KLEE output directory, builds
-invocation trees for the 5 expression NTs (term, sum, test, expr, paren_expr),
-classifies production shapes, and emits EBNF with character classes from
-SMT2 constraints.
+Reads per_test_markers.txt (output of replay_and_extract.sh), builds invocation
+trees for the 5 expression NTs (term, sum, test, expr, paren_expr), classifies
+production shapes, and emits EBNF with character classes.
 
 Usage:
-    uv run extract_ebnf.py <klee-output-dir>
-    uv run extract_ebnf.py output_timed_tinyc/klee-term-bytes
+    uv run extract_ebnf.py per_test_markers.txt
 """
 
 import argparse
 import json
-import os
 import re
 import sys
 from collections import defaultdict
@@ -22,14 +19,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from lark import Lark, Transformer, v_args
-
-# Import shared utilities from parse_smt2.py (same directory)
-sys.path.insert(0, str(Path(__file__).parent))
-from parse_smt2 import (
-    extract_byte_constraints_from_smt2,
-    constraints_to_char_class,
-    parse_ktest,
-)
 
 
 # ---------------------------------------------------------------------------
@@ -53,8 +42,11 @@ KNOWN_NTS = ['paren_expr', 'term', 'sum', 'test', 'expr']
 
 
 # ---------------------------------------------------------------------------
-# Stage 1: Parse warnings.txt into per-path marker sequences
+# Stage 1: Parse per_test_markers.txt into per-test marker sequences
 # ---------------------------------------------------------------------------
+
+# Regex for test block delimiter
+TEST_DELIM_RE = re.compile(r'^=== (test\d+\.ktest) ===$')
 
 # Regex for single-value markers: [CONSTRAINT] label: value=N depth=D
 MARKER_RE_1 = re.compile(
@@ -66,65 +58,49 @@ MARKER_RE_2 = re.compile(
 )
 
 
-def parse_all_markers(warnings_path):
-    """Read all constraint markers from warnings.txt.
+def parse_marker_line(line):
+    """Parse a single marker line.
 
-    Returns list of (label, value, value2_or_None, depth_or_None) tuples.
+    Returns (label, val1, val2_or_None, depth_or_None) or None.
     """
-    markers = []
-    if not os.path.exists(warnings_path):
-        return markers
+    m2 = MARKER_RE_2.search(line)
+    if m2:
+        return (m2.group(1), int(m2.group(2)), int(m2.group(3)),
+                int(m2.group(4)) if m2.group(4) else None)
+    m1 = MARKER_RE_1.search(line)
+    if m1:
+        return (m1.group(1), int(m1.group(2)), None,
+                int(m1.group(3)) if m1.group(3) else None)
+    return None
 
-    with open(warnings_path) as f:
+
+def parse_per_test_markers(markers_path):
+    """Read per_test_markers.txt and return list of (test_name, markers) pairs.
+
+    Each markers entry is a list of (label, val1, val2_or_None, depth_or_None).
+    """
+    tests = []
+    current_name = None
+    current_markers = []
+
+    with open(markers_path) as f:
         for line in f:
-            m2 = MARKER_RE_2.search(line)
-            if m2:
-                label = m2.group(1)
-                val1 = int(m2.group(2))
-                val2 = int(m2.group(3))
-                depth = int(m2.group(4)) if m2.group(4) else None
-                markers.append((label, val1, val2, depth))
-                continue
-            m1 = MARKER_RE_1.search(line)
-            if m1:
-                label = m1.group(1)
-                val = int(m1.group(2))
-                depth = int(m1.group(3)) if m1.group(3) else None
-                markers.append((label, val, None, depth))
-    return markers
+            line = line.rstrip('\n')
+            delim = TEST_DELIM_RE.match(line)
+            if delim:
+                if current_name and current_markers:
+                    tests.append((current_name, current_markers))
+                current_name = delim.group(1)
+                current_markers = []
+            else:
+                m = parse_marker_line(line)
+                if m is not None:
+                    current_markers.append(m)
 
+    if current_name and current_markers:
+        tests.append((current_name, current_markers))
 
-def split_into_paths(all_markers):
-    """Split flat marker list into per-path sequences.
-
-    The harness calls term() at top level, so each path starts with
-    term_entry and ends with the OUTERMOST term_exit (when nesting
-    depth returns to 0).
-    """
-    paths = []
-    current = []
-    depth = 0
-
-    for marker in all_markers:
-        label = marker[0]
-        current.append(marker)
-
-        if label == 'term_entry':
-            depth += 1
-        elif label == 'term_exit':
-            depth -= 1
-            if depth == 0:
-                paths.append(current)
-                current = []
-
-    # Leftover markers (incomplete path, e.g. syntax_error exit)
-    if current:
-        # Only keep if it looks like a real path (has at least an entry)
-        has_entry = any(m[0] == 'term_entry' for m in current)
-        if has_entry:
-            paths.append(current)
-
-    return paths
+    return tests
 
 
 # ---------------------------------------------------------------------------
@@ -136,6 +112,7 @@ class NTInvocation:
     """One invocation of a nonterminal function."""
     nt: str
     branch_markers: list = field(default_factory=list)
+    # Each entry: (label, val1, val2_or_None, depth_or_None)
     children: list = field(default_factory=list)  # list of NTInvocation
 
     def __repr__(self):
@@ -146,13 +123,8 @@ class NTInvocation:
 
 # Lark grammar for the marker trace language.
 #
-# This grammar describes what valid marker sequences look like for our
-# instrumented parser. It's FIXED — same grammar regardless of which
-# target parser we're extracting. It only changes if we change the
-# instrumentation pattern (entry/branch/call/exit).
-#
-# Each NT invocation is: entry marker, then any mix of branch markers
-# and child NT invocations (recursively), then exit marker.
+# Terminals include embedded :value suffixes so the transformer can
+# recover original marker values without position-mapping hacks.
 
 MARKER_GRAMMAR = r"""
     start: term_inv
@@ -182,31 +154,31 @@ MARKER_GRAMMAR = r"""
 
     paren_expr_body: PAREN_EXPR_CALLS_EXPR expr_inv PAREN_EXPR_RETURNS_EXPR
 
-    // Terminal tokens — marker labels (we match on the label string)
-    TERM_ENTRY: /term_entry/
-    TERM_EXIT: /term_exit/
-    TERM_BRANCH: /term_branch_\w+/
-    TERM_CALLS_PAREN_EXPR: /term_calls_paren_expr/
-    TERM_RETURNS_FROM_PAREN_EXPR: /term_returns_from_paren_expr/
+    // Terminal tokens — marker labels with embedded :value suffixes
+    TERM_ENTRY: /term_entry:-?\d+(:-?\d+)?/
+    TERM_EXIT: /term_exit:-?\d+(:-?\d+)?/
+    TERM_BRANCH: /term_branch_\w+:-?\d+(:-?\d+)?/
+    TERM_CALLS_PAREN_EXPR: /term_calls_paren_expr:-?\d+(:-?\d+)?/
+    TERM_RETURNS_FROM_PAREN_EXPR: /term_returns_from_paren_expr:-?\d+(:-?\d+)?/
 
-    SUM_ENTRY: /sum_entry/
-    SUM_EXIT: /sum_exit/
-    SUM_BRANCH_BINOP: /sum_branch_binop/
+    SUM_ENTRY: /sum_entry:-?\d+(:-?\d+)?/
+    SUM_EXIT: /sum_exit:-?\d+(:-?\d+)?/
+    SUM_BRANCH_BINOP: /sum_branch_binop:-?\d+(:-?\d+)?/
 
-    TEST_ENTRY: /test_entry/
-    TEST_EXIT: /test_exit/
-    TEST_BRANCH_LESS: /test_branch_LESS/
+    TEST_ENTRY: /test_entry:-?\d+(:-?\d+)?/
+    TEST_EXIT: /test_exit:-?\d+(:-?\d+)?/
+    TEST_BRANCH_LESS: /test_branch_LESS:-?\d+(:-?\d+)?/
 
-    EXPR_ENTRY: /expr_entry/
-    EXPR_EXIT: /expr_exit/
-    EXPR_BRANCH_NON_ID: /expr_branch_non_ID/
-    EXPR_BRANCH_ASSIGN: /expr_branch_ASSIGN/
-    EXPR_BRANCH_TEST_ONLY: /expr_branch_test_only/
+    EXPR_ENTRY: /expr_entry:-?\d+(:-?\d+)?/
+    EXPR_EXIT: /expr_exit:-?\d+(:-?\d+)?/
+    EXPR_BRANCH_NON_ID: /expr_branch_non_ID:-?\d+(:-?\d+)?/
+    EXPR_BRANCH_ASSIGN: /expr_branch_ASSIGN:-?\d+(:-?\d+)?/
+    EXPR_BRANCH_TEST_ONLY: /expr_branch_test_only:-?\d+(:-?\d+)?/
 
-    PAREN_EXPR_ENTRY: /paren_expr_entry/
-    PAREN_EXPR_EXIT: /paren_expr_exit/
-    PAREN_EXPR_CALLS_EXPR: /paren_expr_calls_expr/
-    PAREN_EXPR_RETURNS_EXPR: /paren_expr_returns_expr/
+    PAREN_EXPR_ENTRY: /paren_expr_entry:-?\d+(:-?\d+)?/
+    PAREN_EXPR_EXIT: /paren_expr_exit:-?\d+(:-?\d+)?/
+    PAREN_EXPR_CALLS_EXPR: /paren_expr_calls_expr:-?\d+(:-?\d+)?/
+    PAREN_EXPR_RETURNS_EXPR: /paren_expr_returns_expr:-?\d+(:-?\d+)?/
 
     %ignore /\s+/
 """
@@ -214,47 +186,58 @@ MARKER_GRAMMAR = r"""
 _marker_parser = Lark(MARKER_GRAMMAR, parser='earley', ambiguity='resolve')
 
 
+def _parse_token(token):
+    """Parse 'label:val1[:val2]' token string into a marker tuple."""
+    parts = str(token).split(':')
+    label = parts[0]
+    val1 = int(parts[1])
+    val2 = int(parts[2]) if len(parts) > 2 else None
+    return (label, val1, val2, None)
+
+
 @v_args(inline=True)
 class MarkerTreeBuilder(Transformer):
-    """Transform lark parse tree into NTInvocation tree."""
+    """Transform lark parse tree into NTInvocation tree with marker values."""
 
-    def term_inv(self, entry, body, exit):
-        inv = body
-        inv.nt = 'term'
-        return inv
+    def term_inv(self, entry, body, exit_):
+        body.nt = 'term'
+        return body
 
     def term_body(self, *args):
         inv = NTInvocation(nt='term')
         for a in args:
-            if isinstance(a, NTInvocation):
+            if isinstance(a, tuple) and len(a) == 2 and isinstance(a[1], NTInvocation):
+                # paren_expr_call result: (marker_tuple, paren_inv)
+                inv.branch_markers.append(a[0])
+                inv.children.append(a[1])
+            elif isinstance(a, NTInvocation):
                 inv.children.append(a)
-            elif isinstance(a, str):
-                inv.branch_markers.append((a, 0, None, None))
+            else:
+                # TERM_BRANCH token
+                inv.branch_markers.append(_parse_token(a))
         return inv
 
     def paren_expr_call(self, call_marker, paren_inv, ret_marker):
-        return paren_inv
+        return (_parse_token(call_marker), paren_inv)
 
-    def sum_inv(self, entry, body, exit):
-        inv = body
-        inv.nt = 'sum'
-        return inv
+    def sum_inv(self, entry, body, exit_):
+        body.nt = 'sum'
+        return body
 
     def sum_body(self, first_term, *binop_iters):
         inv = NTInvocation(nt='sum')
         inv.children.append(first_term)
         for bi in binop_iters:
-            inv.branch_markers.append(bi[0])  # the binop marker
+            inv.branch_markers.append(bi[0])  # the binop marker tuple
             inv.children.append(bi[1])  # the term invocation
         return inv
 
     def sum_binop_iter(self, binop_marker, term):
-        return ((str(binop_marker), 0, None, None), term)
+        return (_parse_token(binop_marker), term)
 
-    def test_inv(self, entry, body, exit):
-        inv = body
-        inv.nt = 'test'
-        return inv
+    def test_inv(self, entry, body, exit_):
+        body.nt = 'test'
+        return body
 
     def test_body(self, sum_inv, *less):
         inv = NTInvocation(nt='test')
@@ -265,44 +248,42 @@ class MarkerTreeBuilder(Transformer):
         return inv
 
     def test_less(self, less_marker, sum_inv):
-        return (('test_branch_LESS', 0, None, None), sum_inv)
+        return (_parse_token(less_marker), sum_inv)
 
-    def expr_inv(self, entry, body, exit):
-        inv = body
-        inv.nt = 'expr'
-        return inv
+    def expr_inv(self, entry, body, exit_):
+        body.nt = 'expr'
+        return body
 
     def expr_body(self, path):
         return path
 
     def expr_non_id_path(self, marker, test_inv):
         inv = NTInvocation(nt='expr')
-        inv.branch_markers.append(('expr_branch_non_ID', 0, None, None))
+        inv.branch_markers.append(_parse_token(marker))
         inv.children.append(test_inv)
         return inv
 
     def expr_id_path(self, test_inv, suffix):
         inv = NTInvocation(nt='expr')
         inv.children.append(test_inv)
-        if isinstance(suffix, NTInvocation):
-            # assign path — suffix is the recursive expr
-            inv.branch_markers.append(('expr_branch_ASSIGN', 0, None, None))
-            inv.children.append(suffix)
+        if isinstance(suffix, tuple) and len(suffix) == 2 and isinstance(suffix[1], NTInvocation):
+            # assign: (marker_tuple, expr_inv)
+            inv.branch_markers.append(suffix[0])
+            inv.children.append(suffix[1])
         else:
-            # test_only path
-            inv.branch_markers.append(('expr_branch_test_only', 0, None, None))
+            # test_only: marker_tuple
+            inv.branch_markers.append(suffix)
         return inv
 
     def expr_assign(self, marker, expr_inv):
-        return expr_inv
+        return (_parse_token(marker), expr_inv)
 
     def expr_test_only(self, marker):
-        return 'test_only'
+        return _parse_token(marker)
 
-    def paren_expr_inv(self, entry, body, exit):
-        inv = body
-        inv.nt = 'paren_expr'
-        return inv
+    def paren_expr_inv(self, entry, body, exit_):
+        body.nt = 'paren_expr'
+        return body
 
     def paren_expr_body(self, call_marker, expr_inv, ret_marker):
         inv = NTInvocation(nt='paren_expr')
@@ -316,16 +297,27 @@ class MarkerTreeBuilder(Transformer):
 _tree_builder = MarkerTreeBuilder()
 
 
-def build_invocation_tree(path_markers):
-    """Build an invocation tree from a flat marker sequence using lark.
+def markers_to_token_string(markers):
+    """Convert marker tuples to space-separated label:value string for lark."""
+    parts = []
+    for m in markers:
+        label, val1, val2, _depth = m
+        if val2 is not None:
+            parts.append(f"{label}:{val1}:{val2}")
+        else:
+            parts.append(f"{label}:{val1}")
+    return ' '.join(parts)
 
-    Converts markers to a label-only string, parses with the marker grammar,
-    then transforms the parse tree into NTInvocation nodes.
+
+def build_invocation_tree(path_markers):
+    """Build an NTInvocation tree from a flat marker sequence.
+
+    Embeds values in the token string (label:val1[:val2]), parses with lark,
+    and transforms into NTInvocation nodes with original marker values.
     """
-    # Convert marker tuples to space-separated label string for lark
-    labels = ' '.join(m[0] for m in path_markers)
+    token_str = markers_to_token_string(path_markers)
     try:
-        parse_tree = _marker_parser.parse(labels)
+        parse_tree = _marker_parser.parse(token_str)
         return _tree_builder.transform(parse_tree)
     except Exception:
         return None  # corrupted/incomplete path (e.g. syntax_error exit)
@@ -363,7 +355,7 @@ def _marker_count(inv, prefix):
 
 
 def _marker_values(inv, prefix):
-    """Get all value fields from markers matching prefix."""
+    """Get all val1 fields from markers matching prefix."""
     return [m[1] for m in inv.branch_markers if m[0].startswith(prefix)]
 
 
@@ -431,6 +423,85 @@ def classify_expr(invocations):
 def classify_paren_expr(invocations):
     """Classify paren_expr() invocations — should be uniform."""
     return {'count': len(invocations)}
+
+
+def scan_global_features(test_paths):
+    """Scan ALL test blocks for feature markers, regardless of path completeness.
+
+    KLEE's recursion limit means many paths with interesting features (binop,
+    less, assign) are incomplete and fail structural parsing. This function
+    catches those features by simple marker presence across all tests.
+    """
+    features = {
+        'term_has_id': False,
+        'term_has_int': False,
+        'term_has_paren': False,
+        'sum_has_binop': False,
+        'sum_binop_values': set(),
+        'test_has_less': False,
+        'test_without_less': False,
+        'expr_has_assign': False,
+        'expr_has_test_only': False,
+        'expr_has_non_id': False,
+    }
+    for _name, markers in test_paths:
+        for label, val1, val2, _depth in markers:
+            if label == 'term_branch_ID':
+                features['term_has_id'] = True
+            elif label == 'term_branch_INT':
+                features['term_has_int'] = True
+            elif label == 'term_calls_paren_expr':
+                features['term_has_paren'] = True
+            elif label == 'sum_branch_binop':
+                features['sum_has_binop'] = True
+                features['sum_binop_values'].add(val1)
+            elif label == 'test_branch_LESS':
+                features['test_has_less'] = True
+            elif label == 'expr_branch_ASSIGN':
+                features['expr_has_assign'] = True
+            elif label == 'expr_branch_test_only':
+                features['expr_has_test_only'] = True
+            elif label == 'expr_branch_non_ID':
+                features['expr_has_non_id'] = True
+            elif label == 'sum_exit':
+                # sum_exit without prior sum_branch_binop in this test means
+                # at least one path has sum without binop (base case)
+                pass  # tracked via tree analysis
+
+    # test: any sum_exit without test_branch_LESS confirms base case exists
+    # (already detected by tree analysis — 799 invocations without less)
+    # We just need to know if less EXISTS at all from incomplete paths.
+    return features
+
+
+def merge_with_global_features(term_shapes, sum_info, test_info, expr_shapes,
+                                global_features):
+    """Augment tree-based classification with globally scanned features."""
+    # term: add productions seen globally but missing from complete trees
+    if global_features['term_has_id'] and 'ID' not in term_shapes:
+        term_shapes['ID'] = 0  # seen in incomplete paths
+    if global_features['term_has_int'] and 'INT' not in term_shapes:
+        term_shapes['INT'] = 0
+    if global_features['term_has_paren'] and 'PAREN' not in term_shapes:
+        term_shapes['PAREN'] = 0
+
+    # sum: detect loop from incomplete paths
+    if global_features['sum_has_binop']:
+        sum_info['has_loop'] = True
+        sum_info['binop_sym_values'] |= global_features['sum_binop_values']
+
+    # test: detect optional from incomplete paths
+    if global_features['test_has_less']:
+        test_info['with_less'] = max(test_info['with_less'], 1)
+        test_info['is_optional'] = test_info['without_less'] > 0
+
+    # expr: detect assign from incomplete paths
+    if global_features['expr_has_assign'] and 'assign' not in expr_shapes:
+        expr_shapes['assign'] = 0
+    if global_features['expr_has_test_only'] and 'test_only_id' not in expr_shapes:
+        expr_shapes['test_only_id'] = 0
+    if global_features['expr_has_non_id'] and 'test_only_non_id' not in expr_shapes:
+        expr_shapes['test_only_non_id'] = 0
 
 
 # ---------------------------------------------------------------------------
@@ -548,35 +619,27 @@ def emit_json_grammar(term_shapes, sum_info, test_info, expr_shapes, paren_info)
 # Main
 # ---------------------------------------------------------------------------
 
-def analyze(klee_dir, max_paths=5000):
-    klee_dir = Path(klee_dir)
-    warnings_path = klee_dir / 'warnings.txt'
+def analyze(markers_path, max_tests=5000):
+    markers_path = Path(markers_path)
 
-    print(f"Analyzing KLEE output in: {klee_dir}")
+    print(f"Analyzing per-test markers from: {markers_path}")
     print()
 
-    # Stage 1: Parse markers and split into paths
-    print("Stage 1: Parsing warnings.txt...")
-    all_markers = parse_all_markers(warnings_path)
-    print(f"  Total markers: {len(all_markers)}")
+    # Stage 1: Parse per-test marker sequences
+    print("Stage 1: Parsing per-test markers...")
+    test_paths = parse_per_test_markers(markers_path)
+    print(f"  Test blocks: {len(test_paths)}")
 
-    paths = split_into_paths(all_markers)
-    print(f"  Paths found: {len(paths)}")
-
-    if len(paths) > max_paths:
-        print(f"  Sampling first {max_paths} paths")
-        paths = paths[:max_paths]
-
-    # Check for depth stamps
-    has_depth = any(m[3] is not None for m in all_markers[:100])
-    print(f"  Depth stamps present: {has_depth}")
+    if len(test_paths) > max_tests:
+        print(f"  Sampling first {max_tests} tests")
+        test_paths = test_paths[:max_tests]
     print()
 
     # Stage 2: Build invocation trees
     print("Stage 2: Building invocation trees...")
     trees = []
     failed = 0
-    for path_markers in paths:
+    for test_name, path_markers in test_paths:
         tree = build_invocation_tree(path_markers)
         if tree is not None:
             trees.append(tree)
@@ -585,7 +648,7 @@ def analyze(klee_dir, max_paths=5000):
 
     print(f"  Valid trees: {len(trees)}")
     if failed:
-        print(f"  Failed paths (syntax_error / incomplete): {failed}")
+        print(f"  Failed (incomplete / syntax_error): {failed}")
 
     # Show a few example trees
     for i, tree in enumerate(trees[:3]):
@@ -606,11 +669,29 @@ def analyze(klee_dir, max_paths=5000):
     paren_info = classify_paren_expr(invocations['paren_expr'])
 
     print()
-    print(f"  term productions: {term_shapes}")
-    print(f"  sum loop info: {sum_info}")
-    print(f"  test optional: {test_info}")
-    print(f"  expr productions: {expr_shapes}")
+    print(f"  term productions (trees): {term_shapes}")
+    print(f"  sum loop info (trees): {sum_info}")
+    print(f"  test optional (trees): {test_info}")
+    print(f"  expr productions (trees): {expr_shapes}")
     print(f"  paren_expr: {paren_info}")
+    print()
+
+    # Stage 3b: Global feature scan (catches features from incomplete paths)
+    print("Stage 3b: Global feature scan (all test blocks)...")
+    global_features = scan_global_features(test_paths)
+    for k, v in sorted(global_features.items()):
+        if k != 'sum_binop_values':
+            print(f"  {k}: {v}")
+        else:
+            print(f"  {k}: {{{', '.join(str(x) for x in sorted(v))}}}")
+
+    merge_with_global_features(term_shapes, sum_info, test_info, expr_shapes,
+                               global_features)
+    print()
+    print(f"  term productions (merged): {term_shapes}")
+    print(f"  sum loop info (merged): {sum_info}")
+    print(f"  test optional (merged): {test_info}")
+    print(f"  expr productions (merged): {expr_shapes}")
     print()
 
     # Stage 4: Emit EBNF
@@ -636,7 +717,7 @@ def analyze(klee_dir, max_paths=5000):
     print("GOLDEN GRAMMAR (from tiny_symex.c source)")
     print("=" * 60)
     print()
-    print("term       ::= [a-z] | [0-9] | '(' expr ')'")
+    print("term       ::= [a-z] | [0-9]+ | '(' expr ')'")
     print("sum        ::= term (('+' | '-') term)*")
     print("test       ::= sum ('<' sum)?")
     print("expr       ::= test | [a-z] '=' expr")
@@ -648,18 +729,18 @@ def analyze(klee_dir, max_paths=5000):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Extract EBNF grammar from KLEE constraint markers"
+        description="Extract EBNF grammar from per-test marker replay data"
     )
     parser.add_argument(
-        "klee_dir",
-        help="Path to KLEE output directory containing warnings.txt",
+        "markers_file",
+        help="Path to per_test_markers.txt (output of replay_and_extract.sh)",
     )
     parser.add_argument(
-        "--max-paths", type=int, default=5000,
-        help="Max paths to analyze (default: 5000)",
+        "--max-tests", type=int, default=5000,
+        help="Max test blocks to analyze (default: 5000)",
     )
     args = parser.parse_args()
-    analyze(args.klee_dir, max_paths=args.max_paths)
+    analyze(args.markers_file, max_tests=args.max_tests)
 
 
 if __name__ == "__main__":
