@@ -42,7 +42,7 @@ gen_compile_common() {
 
 echo "[compile] tiny_symex.c"
 clang-11 -emit-llvm -c -g -O0 \\
-    -Dmain=parser_main -Dnext_sym=_real_next_sym \\
+    -Dmain=parser_main \\
     -I${COMMON} -I${KLEE_INC} \\
     ${TINYC}/tiny_symex.c -o ${TINYC}/tiny_symex_nomain.bc
 
@@ -97,8 +97,7 @@ clang-11 -emit-llvm -c -g -O0 \\
     ${TINYC}/harnesses/${nt}_harness.c -o ${TINYC}/harnesses/${nt}_harness.bc
 
 echo "[link] Linking with --override..."
-llvm-link ${override_args} \\
-    ${TINYC}/harnesses/${nt}_harness.bc \\
+llvm-link ${override_args} --override=${TINYC}/harnesses/${nt}_harness.bc \\
     ${TINYC}/tiny_symex_nomain.bc \\
     ${TINYC}/constraint_logger.bc \\
     ${TINYC}/common.bc \\
@@ -171,9 +170,8 @@ clang-11 -emit-llvm -c -g -O0 \\
     -I${COMMON} -I${KLEE_INC} \\
     ${TINYC}/harnesses/${nt}_harness.c -o ${TINYC}/harnesses/${nt}_harness.bc
 
-echo "[link] Linking (--override for callee stubs, normal link for self-stub)..."
-llvm-link ${override_args} \\
-    ${TINYC}/harnesses/${nt}_harness.bc \\
+echo "[link] Linking (--override for harness+stubs, normal link for self-stub)..."
+llvm-link ${override_args} --override=${TINYC}/harnesses/${nt}_harness.bc \\
     ${TINYC}/tiny_symex_redirected.bc \\
     ${TINYC}/stubs/${self_stub_src}_self.bc \\
     ${TINYC}/constraint_logger.bc \\
