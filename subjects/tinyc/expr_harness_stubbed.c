@@ -78,7 +78,7 @@ int main(void) {
     klee_make_symbolic(stub_sym, sizeof(stub_sym), "stub_sym");
 
     for (int i = 0; i < MAX_STUB_CALLS; i++) {
-        klee_assume(stub_kind[i] == 1 || stub_kind[i] == 2);  /* VAR=1, CST=2 */
+        klee_assume(stub_kind[i] == 0 || stub_kind[i] == 1);  /* VAR=0, CST=1 */
         klee_assume(stub_sym[i] >= 0 && stub_sym[i] <= EOI);
     }
 

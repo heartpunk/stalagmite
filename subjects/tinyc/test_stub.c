@@ -21,9 +21,10 @@
 #include <klee/klee.h>
 #include <stdlib.h>
 
-/* Node kinds from tiny_symex.c */
-#define VAR   1
-#define CST   2
+/* Node kinds from tiny_symex.c — enum starts at 0:
+ * enum { VAR, CST, ADD, SUB, LT, SET, IF1, IF2, WHILE, DO, EMPTY, SEQ, EXPR, PROG }; */
+#define VAR   0
+#define CST   1
 #define EOI   15
 
 struct node { int kind; struct node *o1, *o2, *o3; int val; };
