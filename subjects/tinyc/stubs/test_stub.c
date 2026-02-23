@@ -43,5 +43,8 @@ node *test(void) {
         x->val = 1;
     }
     sym = test_stub_sym[idx];
+#ifndef __KLEE__
+    fprintf(stderr, "SYM:%d\n", sym);
+#endif
     return x;
 }

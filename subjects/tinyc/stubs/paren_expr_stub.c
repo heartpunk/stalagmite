@@ -35,5 +35,8 @@ node *paren_expr(void) {
     node *x = new_node(paren_expr_stub_kind[idx]);
     x->val = 0;
     sym = paren_expr_stub_sym[idx];
+#ifndef __KLEE__
+    fprintf(stderr, "SYM:%d\n", sym);
+#endif
     return x;
 }

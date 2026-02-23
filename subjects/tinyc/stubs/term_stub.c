@@ -35,5 +35,8 @@ node *term(void) {
     node *x = new_node(term_stub_kind[idx]);
     x->val = 0;
     sym = term_stub_sym[idx];
+#ifndef __KLEE__
+    fprintf(stderr, "SYM:%d\n", sym);
+#endif
     return x;
 }

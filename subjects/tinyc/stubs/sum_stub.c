@@ -35,5 +35,8 @@ node *sum(void) {
     node *x = new_node(sum_stub_kind[idx]);
     x->val = 0;
     sym = sum_stub_sym[idx];
+#ifndef __KLEE__
+    fprintf(stderr, "SYM:%d\n", sym);
+#endif
     return x;
 }

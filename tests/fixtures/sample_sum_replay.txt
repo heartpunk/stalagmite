@@ -1,6 +1,7 @@
 === test000001.ktest ===
 ENTRY:14
 CALL:term
+SYM:15
 TOKEN:15
 KLEE: WARNING: [CONSTRAINT] sum_entry
 KLEE: WARNING: [CONSTRAINT] sum_exit
@@ -9,8 +10,10 @@ EXIT:0
 === test000002.ktest ===
 ENTRY:13
 CALL:term
+SYM:8
 TOKEN:8
 CALL:term
+SYM:15
 TOKEN:15
 KLEE: WARNING: [CONSTRAINT] sum_entry
 KLEE: WARNING: [CONSTRAINT] sum_branch_binop
@@ -20,10 +23,13 @@ EXIT:0
 === test000003.ktest ===
 ENTRY:14
 CALL:term
+SYM:9
 TOKEN:9
 CALL:term
+SYM:8
 TOKEN:8
 CALL:term
+SYM:15
 TOKEN:15
 KLEE: WARNING: [CONSTRAINT] sum_entry
 KLEE: WARNING: [CONSTRAINT] sum_branch_binop
@@ -34,6 +40,7 @@ EXIT:0
 === test000004.ktest ===
 ENTRY:14
 CALL:term
+SYM:10
 TOKEN:10
 KLEE: WARNING: [CONSTRAINT] sum_entry
 KLEE: WARNING: [CONSTRAINT] sum_exit

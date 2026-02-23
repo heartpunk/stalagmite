@@ -17,6 +17,7 @@ EXIT:0
 === test000003.ktest ===
 ENTRY:6
 CALL:paren_expr
+SYM:8
 KLEE: WARNING: [CONSTRAINT] term_entry
 KLEE: WARNING: [CONSTRAINT] term_calls_paren_expr
 KLEE: WARNING: [CONSTRAINT] term_exit
@@ -45,6 +46,7 @@ EXIT:6
 === test000007.ktest ===
 ENTRY:6
 CALL:paren_expr
+SYM:15
 KLEE: WARNING: [CONSTRAINT] term_entry
 KLEE: WARNING: [CONSTRAINT] term_calls_paren_expr
 KLEE: WARNING: [CONSTRAINT] term_exit

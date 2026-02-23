@@ -2,16 +2,19 @@
 ENTRY:program
 TOKEN:14
 CALL:statement
+SYM:15
 KLEE: WARNING: program() returned successfully
 EXIT:0
 === test000002.ktest ===
 ENTRY:program
 TOKEN:11
 CALL:statement
+SYM:15
 KLEE: WARNING: program() returned successfully
 EXIT:0
 === test000003.ktest ===
 ENTRY:program
 TOKEN:2
 CALL:statement
+SYM:3
 EXIT:6
