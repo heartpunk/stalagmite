@@ -24,6 +24,8 @@ def render_success_block(data: dict) -> str:
         lines.append(f"TOKEN:{tok}")
     for call in data.get("calls", []):
         lines.append(f"CALL:{call}")
+    for sym in data.get("syms", []):
+        lines.append(f"SYM:{sym}")
     lines.append(f"KLEE: WARNING: {data.get('nt', 'func')}() returned successfully")
     lines.append("EXIT:0")
     return "\n".join(lines)
@@ -34,6 +36,7 @@ success_blocks = st.fixed_dictionaries({
     "entry_sym": valid_sym_ids,
     "tokens": st.lists(valid_sym_ids, min_size=0, max_size=5),
     "calls": st.lists(valid_func_names, min_size=0, max_size=4),
+    "syms": st.lists(valid_sym_ids, min_size=0, max_size=4),
     "nt": st.just("test_nt"),
 }).map(render_success_block)
 
@@ -144,3 +147,19 @@ class TestExtractProductions:
         prods = extract_nt_productions(text, "test_nt")
         for p in prods:
             assert len(p["all_token_sequences"]) >= 1
+
+    @given(replay_files)
+    @settings(max_examples=100, suppress_health_check=[HealthCheck.differing_executors])
+    def test_events_is_list(self, text):
+        """Every production has an events list."""
+        prods = extract_nt_productions(text, "test_nt")
+        for p in prods:
+            assert isinstance(p["events"], list)
+
+    @given(replay_files)
+    @settings(max_examples=100, suppress_health_check=[HealthCheck.differing_executors])
+    def test_all_event_patterns_sorted(self, text):
+        """all_event_patterns should be sorted for deterministic output."""
+        prods = extract_nt_productions(text, "test_nt")
+        for p in prods:
+            assert p["all_event_patterns"] == sorted(p["all_event_patterns"])

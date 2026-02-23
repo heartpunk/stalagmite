@@ -42,6 +42,7 @@ def replay_block_strategy():
                 min_size=0,
                 max_size=4,
             ),
+            "syms": st.lists(valid_sym_ids, min_size=0, max_size=4),
             "constraints": st.lists(
                 st.from_regex(r"[a-z_]+", fullmatch=True).filter(
                     lambda s: len(s) > 0
@@ -63,6 +64,8 @@ def render_block(data: dict) -> str:
         lines.append(f"TOKEN:{tok}")
     for call in data["calls"]:
         lines.append(f"CALL:{call}")
+    for sym in data.get("syms", []):
+        lines.append(f"SYM:{sym}")
     for constraint in data["constraints"]:
         lines.append(
             f"KLEE: WARNING: [CONSTRAINT] {constraint}: value=0 depth=1"
@@ -129,6 +132,22 @@ class TestParseBlockProperties:
         """Success field is always a boolean."""
         result = parse_replay_block(block_str)
         assert isinstance(result["success"], bool)
+
+    @given(replay_block_strategy())
+    @settings(max_examples=200, suppress_health_check=[HealthCheck.differing_executors])
+    def test_syms_are_integers(self, block_str):
+        """All parsed syms are integers."""
+        result = parse_replay_block(block_str)
+        assert all(isinstance(s, int) for s in result["syms"])
+
+    @given(replay_block_strategy())
+    @settings(max_examples=200, suppress_health_check=[HealthCheck.differing_executors])
+    def test_events_types_valid(self, block_str):
+        """All events have valid type tags."""
+        result = parse_replay_block(block_str)
+        valid_types = {"ENTRY", "TOKEN", "CALL", "SYM"}
+        for ev in result["events"]:
+            assert ev[0] in valid_types
 
 
 class TestParseFileProperties:

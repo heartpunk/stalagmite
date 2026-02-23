@@ -73,6 +73,7 @@ def block_with_call() -> str:
 === test000003.ktest ===
 ENTRY:6
 CALL:paren_expr
+SYM:8
 KLEE: WARNING: [CONSTRAINT] term_entry
 KLEE: WARNING: [CONSTRAINT] term_calls_paren_expr
 KLEE: WARNING: [CONSTRAINT] term_exit
@@ -88,7 +89,9 @@ def block_with_self_call() -> str:
 ENTRY:14
 TOKEN:12
 CALL:test
+SYM:12
 CALL:expr(self)
+SYM:15
 TOKEN:15
 KLEE: WARNING: [CONSTRAINT] expr_entry
 KLEE: WARNING: [CONSTRAINT] expr_branch_ASSIGN
@@ -105,6 +108,7 @@ def program_entry_block() -> str:
 ENTRY:program
 TOKEN:14
 CALL:statement
+SYM:15
 KLEE: WARNING: program() returned successfully
 EXIT:0
 """

@@ -28,6 +28,7 @@ BLOCK_HEADER_RE = re.compile(r"^=== (.+\.ktest) ===$")
 ENTRY_RE = re.compile(r"^ENTRY:(.+)$")
 TOKEN_RE = re.compile(r"^TOKEN:(\d+)$")
 CALL_RE = re.compile(r"^CALL:(\w+)(?:\((\w+)\))?$")
+SYM_RE = re.compile(r"^SYM:(\d+)$")
 CONSTRAINT_RE = re.compile(r"\[CONSTRAINT\]\s+(\w+)")
 EXIT_RE = re.compile(r"^EXIT:(\d+)$")
 SUCCESS_RE = re.compile(r"returned successfully")
@@ -67,6 +68,9 @@ def parse_replay_block(block: str) -> dict:
         tokens: list[int] — TOKEN:N values in order of appearance
         calls: list[str] — CALL:func values in order (may include
             "func(self)" for self-recursive stubs)
+        syms: list[int] — SYM:N values in order (follow-tokens set by stubs)
+        events: list[tuple] — ordered event trace, each element is
+            ("ENTRY", value), ("TOKEN", int), ("CALL", str), or ("SYM", int)
         constraints: list[str] — [CONSTRAINT] label names in order
         success: bool — whether "returned successfully" appeared
         exit_code: int | None — EXIT:N value if present
@@ -76,6 +80,8 @@ def parse_replay_block(block: str) -> dict:
         "entry_sym": None,
         "tokens": [],
         "calls": [],
+        "syms": [],
+        "events": [],
         "constraints": [],
         "success": False,
         "exit_code": None,
@@ -96,13 +102,17 @@ def parse_replay_block(block: str) -> dict:
             val = m.group(1)
             try:
                 result["entry_sym"] = int(val)
+                result["events"].append(("ENTRY", int(val)))
             except ValueError:
                 result["entry_sym"] = val
+                result["events"].append(("ENTRY", val))
             continue
 
         m = TOKEN_RE.match(line)
         if m:
-            result["tokens"].append(int(m.group(1)))
+            tok = int(m.group(1))
+            result["tokens"].append(tok)
+            result["events"].append(("TOKEN", tok))
             continue
 
         m = CALL_RE.match(line)
@@ -110,9 +120,18 @@ def parse_replay_block(block: str) -> dict:
             func = m.group(1)
             qualifier = m.group(2)
             if qualifier:
-                result["calls"].append(f"{func}({qualifier})")
+                call_name = f"{func}({qualifier})"
             else:
-                result["calls"].append(func)
+                call_name = func
+            result["calls"].append(call_name)
+            result["events"].append(("CALL", call_name))
+            continue
+
+        m = SYM_RE.match(line)
+        if m:
+            sym_val = int(m.group(1))
+            result["syms"].append(sym_val)
+            result["events"].append(("SYM", sym_val))
             continue
 
         if "[CONSTRAINT]" in line:

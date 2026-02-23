@@ -46,6 +46,10 @@ def extract_nt_productions(replay_text: str, nt_name: str) -> list[dict]:
             path_count: int — number of KLEE paths with this signature
             all_token_sequences: list[list[int]] — all distinct token
                 sequences observed (for assembler pattern analysis)
+            events: list[tuple] — representative event trace (ordered
+                ENTRY/TOKEN/CALL/SYM events)
+            all_event_patterns: list[list[tuple]] — all distinct event
+                patterns observed
     """
     paths = parse_replay_file(replay_text)
     groups = group_by_signature(paths)
@@ -70,6 +74,15 @@ def extract_nt_productions(replay_text: str, nt_name: str) -> list[dict]:
         # for successful paths, each of which has a tokens list.
         rep_seq = max(seq_counts, key=seq_counts.get)
 
+        # Collect all distinct event patterns and their frequencies
+        event_counts: dict[tuple[tuple, ...], int] = {}
+        for p in paths_in_group:
+            ev_pattern = tuple(tuple(e) for e in p.get("events", []))
+            event_counts[ev_pattern] = event_counts.get(ev_pattern, 0) + 1
+
+        # Representative events: most common event pattern
+        rep_events = max(event_counts, key=event_counts.get) if event_counts else ()
+
         production = {
             "nt": nt_name,
             "entry_sym": entry_sym,
@@ -79,6 +92,10 @@ def extract_nt_productions(replay_text: str, nt_name: str) -> list[dict]:
             "token_names": [sym_name(t) for t in rep_seq],
             "path_count": len(paths_in_group),
             "all_token_sequences": sorted(list(s) for s in seq_counts),
+            "events": [list(e) for e in rep_events],
+            "all_event_patterns": sorted(
+                [list(list(e) for e in pat) for pat in event_counts]
+            ),
         }
         productions.append(production)
 

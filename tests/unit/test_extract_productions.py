@@ -209,6 +209,7 @@ class TestExtractNtProductions:
         expected_keys = {
             "nt", "entry_sym", "entry_name", "calls", "tokens",
             "token_names", "path_count", "all_token_sequences",
+            "events", "all_event_patterns",
         }
         for p in prods:
             assert set(p.keys()) == expected_keys
@@ -224,6 +225,32 @@ class TestExtractNtProductions:
         prods = extract_nt_productions(sample_term_replay, "term")
         for p in prods:
             assert p["all_token_sequences"] == sorted(p["all_token_sequences"])
+
+    def test_events_present(self, sample_term_replay):
+        """Every production has an events list."""
+        prods = extract_nt_productions(sample_term_replay, "term")
+        for p in prods:
+            assert isinstance(p["events"], list)
+
+    def test_events_contain_entry(self, sample_term_replay):
+        """Representative events start with ENTRY."""
+        prods = extract_nt_productions(sample_term_replay, "term")
+        for p in prods:
+            if p["events"]:
+                assert p["events"][0][0] == "ENTRY"
+
+    def test_sum_events_have_syms(self, sample_sum_replay):
+        """Sum productions include SYM events from term stub."""
+        prods = extract_nt_productions(sample_sum_replay, "sum")
+        for p in prods:
+            sym_events = [e for e in p["events"] if e[0] == "SYM"]
+            assert len(sym_events) >= 1
+
+    def test_all_event_patterns_sorted(self, sample_term_replay):
+        """all_event_patterns should be sorted for deterministic output."""
+        prods = extract_nt_productions(sample_term_replay, "term")
+        for p in prods:
+            assert p["all_event_patterns"] == sorted(p["all_event_patterns"])
 
 
 class TestExtractAllProductions:

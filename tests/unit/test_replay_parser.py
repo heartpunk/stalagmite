@@ -53,6 +53,16 @@ class TestParseReplayBlock:
         assert result["entry_sym"] == 6
         assert result["success"] is True
 
+    def test_block_with_call_syms(self, block_with_call):
+        result = parse_replay_block(block_with_call)
+        assert result["syms"] == [8]
+
+    def test_block_with_call_events(self, block_with_call):
+        result = parse_replay_block(block_with_call)
+        assert ("ENTRY", 6) in result["events"]
+        assert ("CALL", "paren_expr") in result["events"]
+        assert ("SYM", 8) in result["events"]
+
     def test_block_with_self_call(self, block_with_self_call):
         result = parse_replay_block(block_with_self_call)
         assert result["calls"] == ["test", "expr(self)"]
@@ -63,11 +73,32 @@ class TestParseReplayBlock:
             "expr_exit",
         ]
 
+    def test_block_with_self_call_syms(self, block_with_self_call):
+        result = parse_replay_block(block_with_self_call)
+        assert result["syms"] == [12, 15]
+
+    def test_block_with_self_call_events_order(self, block_with_self_call):
+        result = parse_replay_block(block_with_self_call)
+        events = result["events"]
+        assert events == [
+            ("ENTRY", 14),
+            ("TOKEN", 12),
+            ("CALL", "test"),
+            ("SYM", 12),
+            ("CALL", "expr(self)"),
+            ("SYM", 15),
+            ("TOKEN", 15),
+        ]
+
     def test_program_entry_literal(self, program_entry_block):
         result = parse_replay_block(program_entry_block)
         assert result["entry_sym"] == "program"
         assert result["calls"] == ["statement"]
         assert result["tokens"] == [14]
+
+    def test_program_entry_syms(self, program_entry_block):
+        result = parse_replay_block(program_entry_block)
+        assert result["syms"] == [15]
 
     def test_empty_block(self):
         result = parse_replay_block("")
@@ -75,6 +106,8 @@ class TestParseReplayBlock:
         assert result["entry_sym"] is None
         assert result["tokens"] == []
         assert result["calls"] == []
+        assert result["syms"] == []
+        assert result["events"] == []
         assert result["success"] is False
 
     def test_block_with_only_header(self):
@@ -167,6 +200,18 @@ class TestParseReplayFile:
         results = parse_replay_file(sample_sum_replay)
         call_counts = [len(r["calls"]) for r in results]
         assert sorted(call_counts) == [1, 1, 2, 3]
+
+    def test_sum_replay_syms(self, sample_sum_replay):
+        results = parse_replay_file(sample_sum_replay)
+        # test000001: 1 term call → SYM:15 (EOI, no loop)
+        single = results[0]
+        assert single["syms"] == [15]
+        # test000002: 2 term calls → SYM:8 (PLUS), SYM:15 (EOI)
+        double = results[1]
+        assert double["syms"] == [8, 15]
+        # test000003: 3 term calls → SYM:9, SYM:8, SYM:15
+        triple = results[2]
+        assert triple["syms"] == [9, 8, 15]
 
     def test_program_replay_literal_entry(self, sample_program_replay):
         results = parse_replay_file(sample_program_replay)
