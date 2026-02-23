@@ -58,7 +58,7 @@ klee --output-dir=/stalagmite/data/'"$OUTPUT_DIR"' \
   --max-memory=8192 \
   --recursion-limit=10 \
   --loop-limit=6 \
-  --search=dfs \
+  --search=random-path \
   expr_stubbed.bc &&
 
 echo "" &&
