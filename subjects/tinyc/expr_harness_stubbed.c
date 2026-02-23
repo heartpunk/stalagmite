@@ -42,7 +42,10 @@ extern node *expr(void);
 /* Pre-allocated symbolic token buffer — all symbols made concrete upfront
  * in main() before KLEE forks, avoiding aliasing problems. */
 
-#define MAX_TOKENS 8
+/* Two tokens suffice: one for next_sym() after ASSIGN, one for the
+ * subsequent next_sym() if the recursive expr() also takes ASSIGN.
+ * (All internal next_sym() calls are inside test(), which is stubbed.) */
+#define MAX_TOKENS 2
 
 static int token_buf[MAX_TOKENS];
 static int token_idx = 0;
