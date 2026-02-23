@@ -19,4 +19,5 @@ test = [
 testpaths = ["tests"]
 
 [tool.mutmut]
-paths_to_mutate = ["replay_parser.py"]
+paths_to_mutate = ["replay_parser.py", "extract_productions.py"]
+test_command = "PYTHONPATH=..:$PYTHONPATH python -m pytest tests/unit/ tests/property/ -x -q"

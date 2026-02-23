@@ -1,7 +1,29 @@
 """Shared fixtures for STALAGMITE test suites."""
 
-import pytest
+import multiprocessing
+import sys
 from pathlib import Path
+
+import pytest
+
+# mutmut 3.5.0 calls set_start_method('fork') at module level in __main__,
+# which crashes on Python 3.14 macOS where context is already set.
+# Patch to tolerate redundant calls before mutmut's trampoline fires.
+_orig_ssm = multiprocessing.set_start_method
+
+def _safe_set_start_method(method, force=False):
+    try:
+        _orig_ssm(method, force=force)
+    except RuntimeError:
+        pass
+
+multiprocessing.set_start_method = _safe_set_start_method
+
+# When running inside mutmut's mutants/ directory, add the project root
+# to sys.path so replay_parser (and other non-mutated modules) are importable.
+_project_root = Path(__file__).resolve().parent.parent
+if _project_root.name == "mutants":
+    sys.path.insert(0, str(_project_root.parent))
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
