@@ -1,23 +1,28 @@
 /*
  * statement_harness.c — Compositional harness for statement().
  *
- * Stubs: paren_expr_stub.c, expr_stub.c, statement_stub.c (self-recursion)
- * All override their real counterparts via llvm-link --override.
+ * Callee stubs (--override): paren_expr_stub.c, expr_stub.c
+ * Self-recursion: handled by the redirect_recursion opt pass, which
+ * rewrites recursive call @statement -> call @__self_stub_statement.
+ * The self-stub is compiled from stubs/statement_stub.c with
+ * -Dstatement=__self_stub_statement.
  *
  * statement() branches on entry sym:
- *   IF_SYM(2)    → IF1/IF2 (with optional ELSE)
- *   WHILE_SYM(3) → WHILE
- *   DO_SYM(0)    → DO (needs WHILE_SYM and SEMI tokens)
- *   SEMI(11)     → EMPTY
- *   LBRA(4)      → BLOCK (loop until RBRA)
- *   else          → EXPR (calls expr, then expects SEMI)
+ *   IF_SYM(2)    -> IF1/IF2 (with optional ELSE)
+ *   WHILE_SYM(3) -> WHILE
+ *   DO_SYM(0)    -> DO (needs WHILE_SYM and SEMI tokens)
+ *   SEMI(11)     -> EMPTY
+ *   LBRA(4)      -> BLOCK (loop until RBRA)
+ *   else          -> EXPR (calls expr, then expects SEMI)
  *
  * Entry sym is symbolic, constrained to the 6 interesting values.
  *
  * Compile tiny_symex.c with: -Dmain=parser_main -Dnext_sym=_real_next_sym
- * Link: llvm-link --override=paren_expr_stub.bc --override=expr_stub.bc \
- *         --override=statement_stub.bc \
- *         statement_harness.bc tiny_symex_nomain.bc constraint_logger.bc common.bc
+ * Then: opt -load=redirect_recursion.so
+ *         -redirect-recursion=statement:__self_stub_statement
+ * Link: llvm-link --override=paren_expr_stub.bc --override=expr_stub.bc
+ *         statement_harness.bc tiny_symex_redirected.bc
+ *         statement_stub_self.bc constraint_logger.bc common.bc
  */
 
 #include <klee/klee.h>
@@ -35,25 +40,27 @@ struct node { int kind; struct node *o1, *o2, *o3; int val; };
 typedef struct node node;
 extern node *statement(void);
 
-/* Stub arrays — paren_expr */
+/* Stub arrays — paren_expr (--override) */
 #define MAX_PAREN_EXPR_STUB_CALLS 4
 extern int paren_expr_stub_kind[MAX_PAREN_EXPR_STUB_CALLS];
 extern int paren_expr_stub_sym[MAX_PAREN_EXPR_STUB_CALLS];
 
-/* Stub arrays — expr */
+/* Stub arrays — expr (--override) */
 #define MAX_EXPR_STUB_CALLS 4
 extern int expr_stub_kind[MAX_EXPR_STUB_CALLS];
 extern int expr_stub_sym[MAX_EXPR_STUB_CALLS];
 
-/* Stub arrays — statement (self-recursion) */
+/* Stub arrays — self-recursion (via opt pass redirect).
+ * These are defined in statement_stub.c compiled with
+ * -Dstatement=__self_stub_statement, which also renames
+ * stmt_stub_kind/sym/idx via the same global names. */
 #define MAX_STMT_STUB_CALLS 4
 extern int stmt_stub_kind[MAX_STMT_STUB_CALLS];
 extern int stmt_stub_sym[MAX_STMT_STUB_CALLS];
 
 /* Token buffer for next_sym() calls within statement.
- * Max tokens consumed: DO path uses 3 (consume DO, consume WHILE, consume SEMI).
- * BLOCK path uses 2 (consume LBRA, consume RBRA).
- * IF+ELSE uses 2 (consume IF, consume ELSE). */
+ * Max tokens consumed per branch: DO=3, IF+ELSE=2, BLOCK=2.
+ * 6 tokens is sufficient for single-level analysis. */
 #define MAX_TOKENS 6
 static int token_buf[MAX_TOKENS];
 static int token_idx = 0;
@@ -102,7 +109,7 @@ int main(void) {
         klee_assume(expr_stub_sym[i] >= 0 && expr_stub_sym[i] <= EOI);
     }
 
-    /* statement stub arrays (self-recursion) */
+    /* Self-recursion stub arrays (populated by __self_stub_statement) */
     klee_make_symbolic(stmt_stub_kind, sizeof(stmt_stub_kind), "stmt_stub_kind");
     klee_make_symbolic(stmt_stub_sym, sizeof(stmt_stub_sym), "stmt_stub_sym");
     for (int i = 0; i < MAX_STMT_STUB_CALLS; i++) {

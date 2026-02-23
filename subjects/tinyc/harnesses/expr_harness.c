@@ -1,22 +1,26 @@
 /*
  * expr_harness.c — Compositional harness for expr().
  *
- * test() is provided by stubs/test_stub.c and overrides the real test()
- * via llvm-link --override.
+ * Callee stub (--override): test_stub.c
+ * Self-recursion: handled by the redirect_recursion opt pass, which
+ * rewrites recursive call @expr -> call @__self_stub_expr.
+ * The self-stub is compiled from stubs/expr_stub.c with
+ * -Dexpr=__self_stub_expr.
  *
  * expr() structure:
- *   if (sym != ID) → non_ID branch: calls test() and returns
- *   else → calls test():
- *     if (x->kind == VAR && sym == EQUAL) → ASSIGN branch:
- *       calls next_sym() then recursive expr()
- *     else → test_only branch
+ *   if (sym != ID) -> non_ID branch: calls test() and returns
+ *   else -> calls test():
+ *     if (x->kind == VAR && sym == EQUAL) -> ASSIGN branch:
+ *       calls next_sym() then recursive expr() [-> self-stub]
+ *     else -> test_only branch
  *
  * Entry sym = ID (concrete) to force KLEE into the interesting fork.
- * The non_ID branch is explored by a separate non-ID entry.
  *
  * Compile tiny_symex.c with: -Dmain=parser_main -Dnext_sym=_real_next_sym
- * Link: llvm-link --override=test_stub.bc \
- *         expr_harness.bc tiny_symex_nomain.bc constraint_logger.bc common.bc
+ * Then: opt -load=redirect_recursion.so -redirect-recursion=expr:__self_stub_expr
+ * Link: llvm-link --override=test_stub.bc
+ *         expr_harness.bc tiny_symex_redirected.bc
+ *         expr_stub_self.bc constraint_logger.bc common.bc
  */
 
 #include <klee/klee.h>
@@ -34,10 +38,16 @@ struct node { int kind; struct node *o1, *o2, *o3; int val; };
 typedef struct node node;
 extern node *expr(void);
 
-/* test stub's global arrays */
+/* test stub's global arrays (--override) */
 #define MAX_TEST_STUB_CALLS 4
 extern int test_stub_kind[MAX_TEST_STUB_CALLS];
 extern int test_stub_sym[MAX_TEST_STUB_CALLS];
+
+/* Self-recursion stub arrays (via opt pass redirect).
+ * Defined in expr_stub.c compiled with -Dexpr=__self_stub_expr. */
+#define MAX_EXPR_STUB_CALLS 4
+extern int expr_stub_kind[MAX_EXPR_STUB_CALLS];
+extern int expr_stub_sym[MAX_EXPR_STUB_CALLS];
 
 /* Token buffer for next_sym() calls (ASSIGN branch) */
 #define MAX_TOKENS 2
@@ -68,6 +78,14 @@ int main(void) {
         klee_assume(test_stub_sym[i] >= 0 && test_stub_sym[i] <= EOI);
     }
 
+    /* Self-recursion stub arrays (populated by __self_stub_expr) */
+    klee_make_symbolic(expr_stub_kind, sizeof(expr_stub_kind), "expr_stub_kind");
+    klee_make_symbolic(expr_stub_sym, sizeof(expr_stub_sym), "expr_stub_sym");
+    for (int i = 0; i < MAX_EXPR_STUB_CALLS; i++) {
+        klee_assume(expr_stub_kind[i] >= 0 && expr_stub_kind[i] <= 5);
+        klee_assume(expr_stub_sym[i] >= 0 && expr_stub_sym[i] <= EOI);
+    }
+
     /* Token buffer */
     klee_make_symbolic(token_buf, sizeof(token_buf), "tokens");
     for (int i = 0; i < MAX_TOKENS; i++) {
@@ -84,8 +102,7 @@ int main(void) {
         );
     }
 
-    /* Set entry sym = ID to reach the ASSIGN/test_only fork.
-     * The non_ID branch is reached when sym != ID on entry. */
+    /* Set entry sym = ID to reach the ASSIGN/test_only fork. */
     sym = ID;
     id_name[0] = 'a';
     id_name[1] = '\0';
