@@ -140,7 +140,7 @@ ENDSCRIPT
     cat <<ENDSCRIPT
 echo "[opt] Redirecting self-recursive calls: ${self_spec}"
 opt-11 -load=${TOOLS}/redirect_recursion.so \\
-    -redirect-recursion=${self_spec} \\
+    -redirect-recursion -rr-spec=${self_spec} \\
     ${TINYC}/tiny_symex_nomain.bc \\
     -o ${TINYC}/tiny_symex_redirected.bc
 

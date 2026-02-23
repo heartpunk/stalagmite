@@ -11,13 +11,14 @@
  *   clang++-11 -shared -fPIC -o redirect_recursion.so redirect_recursion.cpp \
  *       $(llvm-config-11 --cxxflags --ldflags --libs core)
  *   opt-11 -load=./redirect_recursion.so \
- *       -redirect-recursion=statement:__self_stub_statement \
+ *       -redirect-recursion -rr-spec=statement:__self_stub_statement \
  *       input.bc -o output.bc
  *
  * Multiple functions can be redirected in one invocation:
  *   opt-11 -load=./redirect_recursion.so \
- *       -redirect-recursion=statement:__self_stub_statement \
- *       -redirect-recursion=expr:__self_stub_expr \
+ *       -redirect-recursion \
+ *       -rr-spec=statement:__self_stub_statement \
+ *       -rr-spec=expr:__self_stub_expr \
  *       input.bc -o output.bc
  *
  * The stub function must be provided at link time (e.g. compile the existing
@@ -34,7 +35,7 @@
 using namespace llvm;
 
 static cl::list<std::string> RedirectSpecs(
-    "redirect-recursion",
+    "rr-spec",
     cl::desc("Redirect self-recursive calls: func:stub_name"),
     cl::ZeroOrMore);
 
