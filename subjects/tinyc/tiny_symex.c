@@ -156,6 +156,7 @@ node *paren_expr(); /* forward declaration */
 
 node *term()  /* <term> ::= <id> | <int> | <paren_expr> */
 { node *x;
+  __nt_depth++;
 
   // [1] Entry
   klee_log_constraint("term_entry", sym);
@@ -184,38 +185,45 @@ node *term()  /* <term> ::= <id> | <int> | <paren_expr> */
 
   // [5] Exit
   klee_log_constraint("term_exit", x->kind);
+  __nt_depth--;
   return x;
 }
 
 node *sum()  /* <sum> ::= <term> | <sum> "+" <term> | <sum> "-" <term> */
 { node *t, *x;
+  __nt_depth++;
   klee_log_constraint("sum_entry", sym);
   x = term();
   while (sym == PLUS || sym == MINUS)
     { klee_log_constraint("sum_branch_binop", sym);
       t=x; x=new_node(sym==PLUS?ADD:SUB); next_sym(); x->o1=t; x->o2=term(); }
   klee_log_constraint("sum_exit", x->kind);
+  __nt_depth--;
   return x;
 }
 
 node *test()  /* <test> ::= <sum> | <sum> "<" <sum> */
 { node *t, *x;
+  __nt_depth++;
   klee_log_constraint("test_entry", sym);
   x = sum();
   if (sym == LESS)
     { klee_log_constraint("test_branch_LESS", sym);
       t=x; x=new_node(LT); next_sym(); x->o1=t; x->o2=sum(); }
   klee_log_constraint("test_exit", x->kind);
+  __nt_depth--;
   return x;
 }
 
 node *expr()  /* <expr> ::= <test> | <id> "=" <expr> */
 { node *t, *x;
+  __nt_depth++;
   klee_log_constraint("expr_entry", sym);
   if (sym != ID) {
     klee_log_constraint("expr_branch_non_ID", sym);
     x = test();
     klee_log_constraint("expr_exit", x->kind);
+    __nt_depth--;
     return x;
   }
   x = test();
@@ -226,11 +234,13 @@ node *expr()  /* <expr> ::= <test> | <id> "=" <expr> */
     klee_log_constraint_2("expr_branch_test_only", x->kind, sym);
   }
   klee_log_constraint("expr_exit", x->kind);
+  __nt_depth--;
   return x;
 }
 
 node *paren_expr()  /* <paren_expr> ::= "(" <expr> ")" */
 { node *x;
+  __nt_depth++;
   klee_log_constraint("paren_expr_entry", sym);
   if (sym == LPAR) next_sym(); else syntax_error();
   klee_log_constraint("paren_expr_calls_expr", sym);
@@ -238,6 +248,7 @@ node *paren_expr()  /* <paren_expr> ::= "(" <expr> ")" */
   klee_log_constraint("paren_expr_returns_expr", x->kind);
   if (sym == RPAR) next_sym(); else syntax_error();
   klee_log_constraint("paren_expr_exit", x->kind);
+  __nt_depth--;
   return x;
 }
 
