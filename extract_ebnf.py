@@ -128,7 +128,7 @@ def split_into_paths(all_markers):
 
 
 # ---------------------------------------------------------------------------
-# Stage 2: Build invocation trees from marker sequences
+# Stage 2: Build invocation trees from marker sequences (lark grammar)
 # ---------------------------------------------------------------------------
 
 @dataclass
@@ -144,46 +144,191 @@ class NTInvocation:
         return f"{self.nt}({', '.join(branches)}{', children=[' + kids + ']' if kids else ''})"
 
 
-def _match_nt_label(label, suffix):
-    """Check if label is '<nt>_<suffix>' for any known NT. Returns NT name or None."""
-    for nt in KNOWN_NTS:
-        if label == f'{nt}_{suffix}':
-            return nt
-    return None
+# Lark grammar for the marker trace language.
+#
+# This grammar describes what valid marker sequences look like for our
+# instrumented parser. It's FIXED — same grammar regardless of which
+# target parser we're extracting. It only changes if we change the
+# instrumentation pattern (entry/branch/call/exit).
+#
+# Each NT invocation is: entry marker, then any mix of branch markers
+# and child NT invocations (recursively), then exit marker.
+
+MARKER_GRAMMAR = r"""
+    start: term_inv
+
+    // NT invocations — entry, body, exit
+    term_inv: TERM_ENTRY term_body TERM_EXIT
+    sum_inv: SUM_ENTRY sum_body SUM_EXIT
+    test_inv: TEST_ENTRY test_body TEST_EXIT
+    expr_inv: EXPR_ENTRY expr_body EXPR_EXIT
+    paren_expr_inv: PAREN_EXPR_ENTRY paren_expr_body PAREN_EXPR_EXIT
+
+    // Bodies — mix of branch markers and child NT calls
+    term_body: TERM_BRANCH* (paren_expr_call)?
+    paren_expr_call: TERM_CALLS_PAREN_EXPR paren_expr_inv TERM_RETURNS_FROM_PAREN_EXPR
+
+    sum_body: term_inv (sum_binop_iter)*
+    sum_binop_iter: SUM_BRANCH_BINOP term_inv
+
+    test_body: sum_inv (test_less)?
+    test_less: TEST_BRANCH_LESS sum_inv
+
+    expr_body: expr_non_id_path | expr_id_path
+    expr_non_id_path: EXPR_BRANCH_NON_ID test_inv
+    expr_id_path: test_inv (expr_assign | expr_test_only)
+    expr_assign: EXPR_BRANCH_ASSIGN expr_inv
+    expr_test_only: EXPR_BRANCH_TEST_ONLY
+
+    paren_expr_body: PAREN_EXPR_CALLS_EXPR expr_inv PAREN_EXPR_RETURNS_EXPR
+
+    // Terminal tokens — marker labels (we match on the label string)
+    TERM_ENTRY: /term_entry/
+    TERM_EXIT: /term_exit/
+    TERM_BRANCH: /term_branch_\w+/
+    TERM_CALLS_PAREN_EXPR: /term_calls_paren_expr/
+    TERM_RETURNS_FROM_PAREN_EXPR: /term_returns_from_paren_expr/
+
+    SUM_ENTRY: /sum_entry/
+    SUM_EXIT: /sum_exit/
+    SUM_BRANCH_BINOP: /sum_branch_binop/
+
+    TEST_ENTRY: /test_entry/
+    TEST_EXIT: /test_exit/
+    TEST_BRANCH_LESS: /test_branch_LESS/
+
+    EXPR_ENTRY: /expr_entry/
+    EXPR_EXIT: /expr_exit/
+    EXPR_BRANCH_NON_ID: /expr_branch_non_ID/
+    EXPR_BRANCH_ASSIGN: /expr_branch_ASSIGN/
+    EXPR_BRANCH_TEST_ONLY: /expr_branch_test_only/
+
+    PAREN_EXPR_ENTRY: /paren_expr_entry/
+    PAREN_EXPR_EXIT: /paren_expr_exit/
+    PAREN_EXPR_CALLS_EXPR: /paren_expr_calls_expr/
+    PAREN_EXPR_RETURNS_EXPR: /paren_expr_returns_expr/
+
+    %ignore /\s+/
+"""
+
+_marker_parser = Lark(MARKER_GRAMMAR, parser='earley', ambiguity='resolve')
+
+
+@v_args(inline=True)
+class MarkerTreeBuilder(Transformer):
+    """Transform lark parse tree into NTInvocation tree."""
+
+    def term_inv(self, entry, body, exit):
+        inv = body
+        inv.nt = 'term'
+        return inv
+
+    def term_body(self, *args):
+        inv = NTInvocation(nt='term')
+        for a in args:
+            if isinstance(a, NTInvocation):
+                inv.children.append(a)
+            elif isinstance(a, str):
+                inv.branch_markers.append((a, 0, None, None))
+        return inv
+
+    def paren_expr_call(self, call_marker, paren_inv, ret_marker):
+        return paren_inv
+
+    def sum_inv(self, entry, body, exit):
+        inv = body
+        inv.nt = 'sum'
+        return inv
+
+    def sum_body(self, first_term, *binop_iters):
+        inv = NTInvocation(nt='sum')
+        inv.children.append(first_term)
+        for bi in binop_iters:
+            inv.branch_markers.append(bi[0])  # the binop marker
+            inv.children.append(bi[1])  # the term invocation
+        return inv
+
+    def sum_binop_iter(self, binop_marker, term):
+        return ((str(binop_marker), 0, None, None), term)
+
+    def test_inv(self, entry, body, exit):
+        inv = body
+        inv.nt = 'test'
+        return inv
+
+    def test_body(self, sum_inv, *less):
+        inv = NTInvocation(nt='test')
+        inv.children.append(sum_inv)
+        if less:
+            inv.branch_markers.append(less[0][0])
+            inv.children.append(less[0][1])
+        return inv
+
+    def test_less(self, less_marker, sum_inv):
+        return (('test_branch_LESS', 0, None, None), sum_inv)
+
+    def expr_inv(self, entry, body, exit):
+        inv = body
+        inv.nt = 'expr'
+        return inv
+
+    def expr_body(self, path):
+        return path
+
+    def expr_non_id_path(self, marker, test_inv):
+        inv = NTInvocation(nt='expr')
+        inv.branch_markers.append(('expr_branch_non_ID', 0, None, None))
+        inv.children.append(test_inv)
+        return inv
+
+    def expr_id_path(self, test_inv, suffix):
+        inv = NTInvocation(nt='expr')
+        inv.children.append(test_inv)
+        if isinstance(suffix, NTInvocation):
+            # assign path — suffix is the recursive expr
+            inv.branch_markers.append(('expr_branch_ASSIGN', 0, None, None))
+            inv.children.append(suffix)
+        else:
+            # test_only path
+            inv.branch_markers.append(('expr_branch_test_only', 0, None, None))
+        return inv
+
+    def expr_assign(self, marker, expr_inv):
+        return expr_inv
+
+    def expr_test_only(self, marker):
+        return 'test_only'
+
+    def paren_expr_inv(self, entry, body, exit):
+        inv = body
+        inv.nt = 'paren_expr'
+        return inv
+
+    def paren_expr_body(self, call_marker, expr_inv, ret_marker):
+        inv = NTInvocation(nt='paren_expr')
+        inv.children.append(expr_inv)
+        return inv
+
+    def start(self, tree):
+        return tree
+
+
+_tree_builder = MarkerTreeBuilder()
 
 
 def build_invocation_tree(path_markers):
-    """Build an invocation tree from a flat marker sequence.
+    """Build an invocation tree from a flat marker sequence using lark.
 
-    Uses a stack: push on *_entry, pop on *_exit. Branch/call/return
-    markers between entry and exit belong to the current invocation.
+    Converts markers to a label-only string, parses with the marker grammar,
+    then transforms the parse tree into NTInvocation nodes.
     """
-    stack = []
-    root = None
-
-    for marker in path_markers:
-        label = marker[0]
-
-        entry_nt = _match_nt_label(label, 'entry')
-        exit_nt = _match_nt_label(label, 'exit')
-
-        if entry_nt:
-            node = NTInvocation(nt=entry_nt)
-            if stack:
-                stack[-1].children.append(node)
-            stack.append(node)
-        elif exit_nt:
-            if stack and stack[-1].nt == exit_nt:
-                completed = stack.pop()
-                if not stack:
-                    root = completed
-            # else: mismatched exit — corrupted path, skip
-        else:
-            # Branch/call/return marker → belongs to innermost NT
-            if stack:
-                stack[-1].branch_markers.append(marker)
-
-    return root
+    # Convert marker tuples to space-separated label string for lark
+    labels = ' '.join(m[0] for m in path_markers)
+    try:
+        parse_tree = _marker_parser.parse(labels)
+        return _tree_builder.transform(parse_tree)
+    except Exception:
+        return None  # corrupted/incomplete path (e.g. syntax_error exit)
 
 
 # ---------------------------------------------------------------------------
