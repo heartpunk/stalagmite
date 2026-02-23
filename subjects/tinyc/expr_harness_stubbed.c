@@ -68,6 +68,10 @@ int main(void) {
         );
     }
 
+    /* Force assign path: first token ID, second EQUAL */
+    token_buf[0] = ID;
+    token_buf[1] = EQUAL;
+
     next_sym();
 
     node *result = expr();
