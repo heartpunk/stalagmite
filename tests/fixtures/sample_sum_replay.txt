@@ -1,0 +1,41 @@
+=== test000001.ktest ===
+ENTRY:14
+CALL:term
+TOKEN:15
+KLEE: WARNING: [CONSTRAINT] sum_entry
+KLEE: WARNING: [CONSTRAINT] sum_exit
+KLEE: WARNING: sum() returned successfully
+EXIT:0
+=== test000002.ktest ===
+ENTRY:13
+CALL:term
+TOKEN:8
+CALL:term
+TOKEN:15
+KLEE: WARNING: [CONSTRAINT] sum_entry
+KLEE: WARNING: [CONSTRAINT] sum_branch_binop
+KLEE: WARNING: [CONSTRAINT] sum_exit
+KLEE: WARNING: sum() returned successfully
+EXIT:0
+=== test000003.ktest ===
+ENTRY:14
+CALL:term
+TOKEN:9
+CALL:term
+TOKEN:8
+CALL:term
+TOKEN:15
+KLEE: WARNING: [CONSTRAINT] sum_entry
+KLEE: WARNING: [CONSTRAINT] sum_branch_binop
+KLEE: WARNING: [CONSTRAINT] sum_branch_binop
+KLEE: WARNING: [CONSTRAINT] sum_exit
+KLEE: WARNING: sum() returned successfully
+EXIT:0
+=== test000004.ktest ===
+ENTRY:14
+CALL:term
+TOKEN:10
+KLEE: WARNING: [CONSTRAINT] sum_entry
+KLEE: WARNING: [CONSTRAINT] sum_exit
+KLEE: WARNING: sum() returned successfully
+EXIT:0

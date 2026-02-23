@@ -1,0 +1,52 @@
+=== test000001.ktest ===
+ENTRY:14
+TOKEN:15
+KLEE: WARNING: [CONSTRAINT] term_entry
+KLEE: WARNING: [CONSTRAINT] term_branch_ID
+KLEE: WARNING: [CONSTRAINT] term_exit
+KLEE: WARNING: term() returned successfully
+EXIT:0
+=== test000002.ktest ===
+ENTRY:13
+TOKEN:8
+KLEE: WARNING: [CONSTRAINT] term_entry
+KLEE: WARNING: [CONSTRAINT] term_branch_INT
+KLEE: WARNING: [CONSTRAINT] term_exit
+KLEE: WARNING: term() returned successfully
+EXIT:0
+=== test000003.ktest ===
+ENTRY:6
+CALL:paren_expr
+KLEE: WARNING: [CONSTRAINT] term_entry
+KLEE: WARNING: [CONSTRAINT] term_calls_paren_expr
+KLEE: WARNING: [CONSTRAINT] term_exit
+KLEE: WARNING: term() returned successfully
+EXIT:0
+=== test000004.ktest ===
+ENTRY:14
+TOKEN:12
+KLEE: WARNING: [CONSTRAINT] term_entry
+KLEE: WARNING: [CONSTRAINT] term_branch_ID
+KLEE: WARNING: [CONSTRAINT] term_exit
+KLEE: WARNING: term() returned successfully
+EXIT:0
+=== test000005.ktest ===
+ENTRY:13
+TOKEN:9
+KLEE: WARNING: [CONSTRAINT] term_entry
+KLEE: WARNING: [CONSTRAINT] term_branch_INT
+KLEE: WARNING: [CONSTRAINT] term_exit
+KLEE: WARNING: term() returned successfully
+EXIT:0
+=== test000006.ktest ===
+ENTRY:14
+TOKEN:15
+EXIT:6
+=== test000007.ktest ===
+ENTRY:6
+CALL:paren_expr
+KLEE: WARNING: [CONSTRAINT] term_entry
+KLEE: WARNING: [CONSTRAINT] term_calls_paren_expr
+KLEE: WARNING: [CONSTRAINT] term_exit
+KLEE: WARNING: term() returned successfully
+EXIT:0

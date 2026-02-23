@@ -1,0 +1,17 @@
+=== test000001.ktest ===
+ENTRY:program
+TOKEN:14
+CALL:statement
+KLEE: WARNING: program() returned successfully
+EXIT:0
+=== test000002.ktest ===
+ENTRY:program
+TOKEN:11
+CALL:statement
+KLEE: WARNING: program() returned successfully
+EXIT:0
+=== test000003.ktest ===
+ENTRY:program
+TOKEN:2
+CALL:statement
+EXIT:6
