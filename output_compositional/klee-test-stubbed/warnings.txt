@@ -1,0 +1,14 @@
+KLEE: WARNING: executable has module level assembly (ignoring)
+KLEE: WARNING ONCE: calling external: syscall(16, 0, 21505, 94877908121648) at runtime/POSIX/fd.c:1012 10
+KLEE: WARNING ONCE: Alignment of memory from call "malloc" is not modelled. Using alignment of 8.
+KLEE: WARNING ONCE: calling __klee_posix_wrapped_main with extra arguments.
+KLEE: WARNING: klee_log_constraint: [CONSTRAINT] test_entry
+KLEE: WARNING: klee_log_constraint: [CONSTRAINT] test_exit
+KLEE: WARNING: __klee_posix_wrapped_main: test() returned successfully
+KLEE: WARNING: klee_log_constraint: [CONSTRAINT] test_branch_LESS
+KLEE: WARNING: klee_log_constraint: [CONSTRAINT] test_exit
+KLEE: WARNING: __klee_posix_wrapped_main: test() returned successfully
+KLEE: WARNING: klee_log_constraint: [CONSTRAINT] test_exit
+KLEE: WARNING: __klee_posix_wrapped_main: test() returned successfully
+KLEE: WARNING: klee_log_constraint: [CONSTRAINT] test_exit
+KLEE: WARNING: __klee_posix_wrapped_main: test() returned successfully
