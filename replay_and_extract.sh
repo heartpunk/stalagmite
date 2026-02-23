@@ -41,12 +41,19 @@ gcc -g -O0 \
   -I/stalagmite/klee/include \
   -c term_harness_bytes.c -o term_harness_bytes.o &&
 
-echo "[link] Linking against libkleeRuntest" &&
+echo "[compile] Compiling klee_replay_stubs.c (klee_warning etc.)" &&
+gcc -g -O0 \
+  -I/stalagmite-host/subjects/__common__ \
+  -I/stalagmite/klee/include \
+  -c ../__common__/klee_replay_stubs.c -o klee_replay_stubs.o &&
+
+echo "[link] Linking against libkleeRuntest + stubs" &&
 gcc -g -O0 \
   term_harness_bytes.o \
   tiny_symex_nomain.o \
   constraint_logger.o \
   common.o \
+  klee_replay_stubs.o \
   -L/stalagmite/klee/build/lib \
   -lkleeRuntest \
   -o replay &&
