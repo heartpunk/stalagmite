@@ -11,6 +11,7 @@
 
 #include <klee/klee.h>
 #include <stdlib.h>
+#include <stdio.h>
 
 #define VAR 0
 #define EOI 15
@@ -28,6 +29,9 @@ int test_stub_sym[MAX_TEST_STUB_CALLS];
 static int test_stub_idx = 0;
 
 node *test(void) {
+#ifndef __KLEE__
+    fprintf(stderr, "CALL:test\n");
+#endif
     int idx = test_stub_idx;
     if (idx >= MAX_TEST_STUB_CALLS) idx = MAX_TEST_STUB_CALLS - 1;
     test_stub_idx++;

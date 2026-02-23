@@ -8,6 +8,7 @@
 
 #include <klee/klee.h>
 #include <stdlib.h>
+#include <stdio.h>
 
 #define EOI 15
 
@@ -24,6 +25,9 @@ int expr_stub_sym[MAX_EXPR_STUB_CALLS];
 static int expr_stub_idx = 0;
 
 node *expr(void) {
+#ifndef __KLEE__
+    fprintf(stderr, "CALL:expr\n");
+#endif
     int idx = expr_stub_idx;
     if (idx >= MAX_EXPR_STUB_CALLS) idx = MAX_EXPR_STUB_CALLS - 1;
     expr_stub_idx++;

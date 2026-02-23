@@ -8,6 +8,7 @@
 
 #include <klee/klee.h>
 #include <stdlib.h>
+#include <stdio.h>
 
 #define EOI 15
 
@@ -24,6 +25,9 @@ int paren_expr_stub_sym[MAX_PAREN_EXPR_STUB_CALLS];
 static int paren_expr_stub_idx = 0;
 
 node *paren_expr(void) {
+#ifndef __KLEE__
+    fprintf(stderr, "CALL:paren_expr\n");
+#endif
     int idx = paren_expr_stub_idx;
     if (idx >= MAX_PAREN_EXPR_STUB_CALLS) idx = MAX_PAREN_EXPR_STUB_CALLS - 1;
     paren_expr_stub_idx++;

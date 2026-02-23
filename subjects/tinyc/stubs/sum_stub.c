@@ -8,6 +8,7 @@
 
 #include <klee/klee.h>
 #include <stdlib.h>
+#include <stdio.h>
 
 #define EOI 15
 
@@ -24,6 +25,9 @@ int sum_stub_sym[MAX_SUM_STUB_CALLS];
 static int sum_stub_idx = 0;
 
 node *sum(void) {
+#ifndef __KLEE__
+    fprintf(stderr, "CALL:sum\n");
+#endif
     int idx = sum_stub_idx;
     if (idx >= MAX_SUM_STUB_CALLS) idx = MAX_SUM_STUB_CALLS - 1;
     sum_stub_idx++;

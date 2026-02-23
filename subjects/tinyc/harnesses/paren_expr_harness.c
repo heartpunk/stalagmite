@@ -20,6 +20,7 @@
 
 #include <klee/klee.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 
 extern int sym;
@@ -46,6 +47,9 @@ static int token_idx = 0;
 void next_sym(void) {
     if (token_idx >= MAX_TOKENS) {
         sym = EOI;
+#ifndef __KLEE__
+        fprintf(stderr, "TOKEN:%d\n", sym);
+#endif
         return;
     }
     sym = token_buf[token_idx];
@@ -55,6 +59,9 @@ void next_sym(void) {
     } else if (sym == INT) {
         int_val = 1;
     }
+#ifndef __KLEE__
+    fprintf(stderr, "TOKEN:%d\n", sym);
+#endif
     token_idx++;
 }
 
@@ -77,6 +84,9 @@ int main(void) {
     /* Entry: sym = LPAR (only valid entry for paren_expr) */
     sym = LPAR;
 
+#ifndef __KLEE__
+    fprintf(stderr, "ENTRY:%d\n", sym);
+#endif
     node *result = paren_expr();
     if (result) {
         klee_warning("paren_expr() returned successfully");

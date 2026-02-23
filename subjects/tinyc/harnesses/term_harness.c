@@ -19,6 +19,7 @@
 
 #include <klee/klee.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 
 extern int sym;
@@ -45,6 +46,9 @@ static int token_idx = 0;
 void next_sym(void) {
     if (token_idx >= MAX_TOKENS) {
         sym = EOI;
+#ifndef __KLEE__
+        fprintf(stderr, "TOKEN:%d\n", sym);
+#endif
         return;
     }
     sym = token_buf[token_idx];
@@ -54,6 +58,9 @@ void next_sym(void) {
     } else if (sym == INT) {
         int_val = 1;
     }
+#ifndef __KLEE__
+    fprintf(stderr, "TOKEN:%d\n", sym);
+#endif
     token_idx++;
 }
 
@@ -86,6 +93,9 @@ int main(void) {
         int_val = 42;
     }
 
+#ifndef __KLEE__
+    fprintf(stderr, "ENTRY:%d\n", sym);
+#endif
     node *result = term();
     if (result) {
         klee_warning("term() returned successfully");
