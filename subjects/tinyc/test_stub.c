@@ -10,8 +10,12 @@
  *
  * The post-call sym is independently symbolic rather than read from a
  * shared token buffer.  This decouples the stub's output from the
- * harness's sequential state, giving KLEE 2 × 16 = 32 states instead
- * of 9^N combinatorial explosion through the buffer.
+ * harness's sequential state.
+ *
+ * KLEE NOTE: klee_make_symbolic on stack locals can cause aliasing issues
+ * when the function is called multiple times (same stack address, different
+ * call sites).  We use global arrays indexed by a call counter to give each
+ * call a unique memory address — ensuring fresh symbolic variables.
  */
 
 #include <klee/klee.h>
@@ -28,10 +32,22 @@ typedef struct node node;
 extern int sym;
 extern node *new_node(int k);
 
+/* Pre-allocated symbolic storage — initialized once in main by the harness.
+ * Using globals avoids stack-aliasing across multiple calls to test().
+ * The harness calls klee_make_symbolic on these before expr() runs. */
+#define MAX_STUB_CALLS 4
+
+int stub_kind[MAX_STUB_CALLS];      /* kind for each test() call */
+int stub_sym[MAX_STUB_CALLS];       /* sym-after-test for each call */
+static int stub_call_idx = 0;
+
 node *test(void) {
-    int kind;
-    klee_make_symbolic(&kind, sizeof(kind), "test_result_kind");
-    klee_assume(kind == VAR || kind == CST);
+    int idx = stub_call_idx;
+    if (idx >= MAX_STUB_CALLS) idx = MAX_STUB_CALLS - 1;  /* clamp */
+    stub_call_idx++;
+
+    int kind = stub_kind[idx];
+    /* kind is pre-constrained to {VAR, CST} by the harness. */
 
     node *x = new_node(kind);
     if (kind == VAR) {
@@ -40,12 +56,9 @@ node *test(void) {
         x->val = 1;
     }
 
-    /* Model: test() consumed some tokens, sym is now whatever follows.
-     * Use a fresh symbolic value — NOT next_sym() from shared buffer. */
-    int next_tok;
-    klee_make_symbolic(&next_tok, sizeof(next_tok), "sym_after_test");
-    klee_assume(next_tok >= 0 && next_tok <= EOI);
-    sym = next_tok;
+    /* Model: test() consumed some tokens; sym is now whatever follows.
+     * stub_sym[idx] is pre-constrained to [0, EOI] by the harness. */
+    sym = stub_sym[idx];
 
     return x;
 }

@@ -5,15 +5,17 @@
  * via llvm-link --override.
  *
  * Strategy:
+ *  - Make all symbolic data concrete upfront in main() BEFORE any forks.
+ *    - stub_kind[i]: VAR or CST for each test() call (symbolic, 2 choices each)
+ *    - stub_sym[i]: sym value after test() returns (symbolic, 0..EOI)
+ *    - token_buf[j]: token values for next_sym() calls after ASSIGN
  *  - Set sym = ID concretely before calling expr(), forcing the ASSIGN-path
  *    branch in expr().  (expr() first checks sym != ID; with sym=ID it skips
  *    that branch and calls test().)
- *  - The stub test() then sets sym to a fresh independently-symbolic value.
- *    If that value == EQUAL (12), KLEE takes the ASSIGN sub-branch.
- *    Otherwise it takes the test_only sub-branch.
- *  - next_sym() is also provided here and produces a fresh symbolic token
- *    on each call (used by paren_expr and sum/term inside expr's recursive
- *    descent).  Each call uses a DIFFERENT symbolic name to avoid aliasing.
+ *  - The stub test() sets sym = stub_sym[call_idx] (symbolic 0..15).
+ *    If stub_sym[0] == EQUAL (12) AND stub_kind[0] == VAR:
+ *      KLEE takes the ASSIGN branch.
+ *    Otherwise: test_only branch.
  *
  * Compile tiny_symex.c with: -Dmain=parser_main -Dnext_sym=_real_next_sym
  * (NO -Dtest rename — we override at link time)
@@ -38,13 +40,14 @@ struct node { int kind; struct node *o1, *o2, *o3; int val; };
 typedef struct node node;
 extern node *expr(void);
 
-/* ---- Symbolic token stream ---- */
-/* Pre-allocated symbolic token buffer — all symbols made concrete upfront
- * in main() before KLEE forks, avoiding aliasing problems. */
+/* Stub's global symbolic arrays — declared extern here, defined in test_stub.c */
+#define MAX_STUB_CALLS 4
+extern int stub_kind[MAX_STUB_CALLS];
+extern int stub_sym[MAX_STUB_CALLS];
 
-/* Two tokens suffice: one for next_sym() after ASSIGN, one for the
- * subsequent next_sym() if the recursive expr() also takes ASSIGN.
- * (All internal next_sym() calls are inside test(), which is stubbed.) */
+/* ---- Symbolic token stream for next_sym() calls after ASSIGN ---- */
+/* Only used when ASSIGN is taken and recursive expr() calls next_sym(). */
+
 #define MAX_TOKENS 2
 
 static int token_buf[MAX_TOKENS];
@@ -68,13 +71,19 @@ void next_sym(void) {
 /* ---- Harness ---- */
 
 int main(void) {
-    /* Make the follow-on token buffer symbolic.
-     * token_buf[0] is what next_sym() returns after test() is done
-     * (used inside recursive expr() for the rhs of ASSIGN, or inside
-     * sum/term for operators).
-     */
-    klee_make_symbolic(token_buf, sizeof(token_buf), "tokens");
+    /* Initialize stub's symbolic arrays — all symbolic data made upfront
+     * BEFORE any KLEE forks, using global arrays (no stack aliasing). */
 
+    klee_make_symbolic(stub_kind, sizeof(stub_kind), "stub_kind");
+    klee_make_symbolic(stub_sym, sizeof(stub_sym), "stub_sym");
+
+    for (int i = 0; i < MAX_STUB_CALLS; i++) {
+        klee_assume(stub_kind[i] == 1 || stub_kind[i] == 2);  /* VAR=1, CST=2 */
+        klee_assume(stub_sym[i] >= 0 && stub_sym[i] <= EOI);
+    }
+
+    /* Symbolic follow-on tokens for next_sym() calls within the ASSIGN branch. */
+    klee_make_symbolic(token_buf, sizeof(token_buf), "tokens");
     for (int i = 0; i < MAX_TOKENS; i++) {
         klee_assume(
             token_buf[i] == ID    ||
@@ -98,11 +107,14 @@ int main(void) {
 
     /* expr() will:
      *   1. See sym==ID, skip the non_ID branch
-     *   2. Call test() — the stub sets sym to a fresh symbolic value and
-     *      returns a node with kind VAR or CST
+     *   2. Call test() [stub call 0]:
+     *        - sets x->kind = stub_kind[0] (VAR or CST)
+     *        - sets sym     = stub_sym[0]  (0..15, symbolic)
      *   3. Fork on (x->kind == VAR && sym == EQUAL):
-     *        - ASSIGN branch: calls next_sym() then recurses into expr()
-     *        - test_only branch: done
+     *        - ASSIGN branch (stub_kind[0]==VAR && stub_sym[0]==12):
+     *            calls next_sym() then recurses into expr()
+     *            → expr() calls test() [stub call 1] → stub_kind[1], stub_sym[1]
+     *        - test_only branch (else): done
      */
     node *result = expr();
 
