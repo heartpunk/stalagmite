@@ -9,8 +9,14 @@
 - Do NOT push to `origin` (upstream: leonbett/stalagmite)
 
 ## Python
-- Use `uv` for dependency management, not pip
-- Scripts live in repo root: `parse_smt2.py`, `extract_ebnf.py`
+- Use `uv run` (not `python` directly or `pip`) for all test execution and scripts
+  - `uv run pytest tests/unit/` — run unit tests
+  - `uv run pytest tests/property/` — run property-based tests
+  - Scripts like `parse_smt2.py`, `extract_ebnf.py` live in repo root
+- **Sandbox bypass**: uv may need `dangerouslyDisableSandbox: true` for cache initialization
+  (it requires system configuration access not available in sandbox)
+- Modern type hints: all Python 3.9+ code uses `from __future__ import annotations`
+  to enable `list[...]`, `dict[...]`, `str | None` syntax in Python 3.9
 
 ## Commit Review Policy
 After each `jj commit`, spawn **one background opus subagent** that:
