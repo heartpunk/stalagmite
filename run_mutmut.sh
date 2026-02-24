@@ -21,7 +21,7 @@ echo ""
 cd "$(dirname "$0")"
 
 # Run mutmut, pipe through Unicode filter, save full log
-uv run mutmut run 2>&1 | perl -CSDA -pe '
+uv run mutmut run --max-children 4 2>&1 | perl -CSDA -pe '
   BEGIN{$|=1}
   s/\r/\n/g;                             # Convert \r redraws to newlines
   s/\e\[[0-9;?]*[ -\/]*[@-~]//g;         # Strip ANSI color/cursor codes
