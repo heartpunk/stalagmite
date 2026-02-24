@@ -1,0 +1,155 @@
+
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+    done in 928ms (4 files mutated, 0 ignored, 0 unmodified)
+
+ Running stats     
+ Running stats
+ Running stats
+ Running stats
+ Running stats
+ Running stats
+ Running stats
+ Running stats
+ Running stats
+ Running stats
+ Running stats
+ Running stats
+ Running stats
+ Running stats
+ Running stats
+ Running stats
+ Running stats
+ Running stats
+ Running stats
+ Running stats
+ Running stats
+ Running stats
+ Running stats
+ Running stats
+ Running stats
+ Running stats
+ Running stats
+...........F
+=================================== FAILURES ===================================
+________________ TestCLIInterface.test_single_file_json_output _________________
+Traceback (most recent call last):
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/_pytest/runner.py", line 353, in from_call
+    result: TResult | None = func()
+                             ~~~~^^
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/_pytest/runner.py", line 245, in <lambda>
+    lambda: runtest_hook(item=item, **kwds),
+            ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/pluggy/_hooks.py", line 512, in __call__
+    return self._hookexec(self.name, self._hookimpls.copy(), kwargs, firstresult)
+           ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/pluggy/_manager.py", line 120, in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+           ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/pluggy/_callers.py", line 167, in _multicall
+    raise exception
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/pluggy/_callers.py", line 139, in _multicall
+    teardown.throw(exception)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/_pytest/logging.py", line 850, in pytest_runtest_call
+    yield
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/pluggy/_callers.py", line 139, in _multicall
+    teardown.throw(exception)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/_pytest/capture.py", line 900, in pytest_runtest_call
+    return (yield)
+            ^^^^^
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/pluggy/_callers.py", line 139, in _multicall
+    teardown.throw(exception)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/pluggy/_callers.py", line 53, in run_old_style_hookwrapper
+    return result.get_result()
+           ~~~~~~~~~~~~~~~~~^^
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/pluggy/_result.py", line 103, in get_result
+    raise exc.with_traceback(tb)
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/pluggy/_callers.py", line 38, in run_old_style_hookwrapper
+    res = yield
+          ^^^^^
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/pluggy/_callers.py", line 139, in _multicall
+    teardown.throw(exception)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/_pytest/skipping.py", line 268, in pytest_runtest_call
+    return (yield)
+            ^^^^^
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/pluggy/_callers.py", line 121, in _multicall
+    res = hook_impl.function(*args)
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/_pytest/runner.py", line 179, in pytest_runtest_call
+    item.runtest()
+    ~~~~~~~~~~~~^^
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/_pytest/python.py", line 1720, in runtest
+    self.ihook.pytest_pyfunc_call(pyfuncitem=self)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/pluggy/_hooks.py", line 512, in __call__
+    return self._hookexec(self.name, self._hookimpls.copy(), kwargs, firstresult)
+           ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/pluggy/_manager.py", line 120, in _hookexec
+    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)
+           ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/pluggy/_callers.py", line 167, in _multicall
+    raise exception
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/pluggy/_callers.py", line 121, in _multicall
+    res = hook_impl.function(*args)
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/_pytest/python.py", line 166, in pytest_pyfunc_call
+    result = testfunction(**testargs)
+  File "/Users/heartpunk/code/stalagmite/tests/integration/test_extraction_pipeline.py", line 120, in test_single_file_json_output
+    assert result.returncode == 0
+AssertionError: assert 1 == 0
+ +  where 1 = CompletedProcess(args=['/Users/heartpunk/code/stalagmite/.venv/bin/python3', '-m', 'extract_productions', '/Users/hear...-1:\n       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAttributeError: \'NoneType\' object has no attribute \'max_stack_depth\'\n').returncode
+=========================== short test summary info ============================
+FAILED tests/integration/test_extraction_pipeline.py::TestCLIInterface::test_single_file_json_output
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 failed, 11 passed in 1.08s
+failed to collect stats. runner returned 1
+
