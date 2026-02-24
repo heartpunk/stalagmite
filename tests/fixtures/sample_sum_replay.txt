@@ -8,7 +8,7 @@ KLEE: WARNING: [CONSTRAINT] sum_exit
 KLEE: WARNING: sum() returned successfully
 EXIT:0
 === test000002.ktest ===
-ENTRY:13
+ENTRY:14
 CALL:term
 SYM:8
 TOKEN:8

@@ -1,0 +1,23 @@
+=== test000001.ktest ===
+ENTRY:6
+TOKEN:14
+CALL:expr
+SYM:7
+TOKEN:11
+KLEE: WARNING: [CONSTRAINT] paren_expr_entry
+KLEE: WARNING: [CONSTRAINT] paren_expr_exit
+KLEE: WARNING: paren_expr() returned successfully
+EXIT:0
+=== test000002.ktest ===
+ENTRY:6
+TOKEN:8
+CALL:expr
+SYM:7
+TOKEN:15
+KLEE: WARNING: [CONSTRAINT] paren_expr_entry
+KLEE: WARNING: [CONSTRAINT] paren_expr_exit
+KLEE: WARNING: paren_expr() returned successfully
+EXIT:0
+=== test000003.ktest ===
+ENTRY:8
+EXIT:1

@@ -1,0 +1,31 @@
+=== test000001.ktest ===
+ENTRY:14
+CALL:test
+SYM:11
+KLEE: WARNING: [CONSTRAINT] expr_entry
+KLEE: WARNING: [CONSTRAINT] expr_exit
+KLEE: WARNING: expr() returned successfully
+EXIT:0
+=== test000002.ktest ===
+ENTRY:14
+CALL:test
+SYM:15
+KLEE: WARNING: [CONSTRAINT] expr_entry
+KLEE: WARNING: [CONSTRAINT] expr_exit
+KLEE: WARNING: expr() returned successfully
+EXIT:0
+=== test000003.ktest ===
+ENTRY:14
+CALL:test
+SYM:12
+TOKEN:14
+CALL:expr(self)
+SYM:15
+KLEE: WARNING: [CONSTRAINT] expr_entry
+KLEE: WARNING: [CONSTRAINT] expr_branch_ASSIGN
+KLEE: WARNING: [CONSTRAINT] expr_exit
+KLEE: WARNING: expr() returned successfully
+EXIT:0
+=== test000004.ktest ===
+ENTRY:13
+EXIT:1

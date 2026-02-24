@@ -1,0 +1,99 @@
+=== test000001.ktest ===
+ENTRY:11
+TOKEN:9
+KLEE: WARNING: [CONSTRAINT] statement_entry
+KLEE: WARNING: [CONSTRAINT] statement_branch_SEMI
+KLEE: WARNING: statement() returned successfully
+EXIT:0
+=== test000002.ktest ===
+ENTRY:2
+TOKEN:5
+CALL:paren_expr
+SYM:14
+CALL:statement
+SYM:15
+KLEE: WARNING: [CONSTRAINT] statement_entry
+KLEE: WARNING: [CONSTRAINT] statement_branch_IF
+KLEE: WARNING: statement() returned successfully
+EXIT:0
+=== test000003.ktest ===
+ENTRY:2
+TOKEN:8
+CALL:paren_expr
+SYM:14
+CALL:statement
+SYM:1
+TOKEN:9
+CALL:statement(self)
+SYM:15
+KLEE: WARNING: [CONSTRAINT] statement_entry
+KLEE: WARNING: [CONSTRAINT] statement_branch_IF_ELSE
+KLEE: WARNING: statement() returned successfully
+EXIT:0
+=== test000004.ktest ===
+ENTRY:3
+TOKEN:5
+CALL:paren_expr
+SYM:14
+CALL:statement
+SYM:15
+KLEE: WARNING: [CONSTRAINT] statement_entry
+KLEE: WARNING: [CONSTRAINT] statement_branch_WHILE
+KLEE: WARNING: statement() returned successfully
+EXIT:0
+=== test000005.ktest ===
+ENTRY:0
+TOKEN:5
+CALL:statement
+SYM:3
+TOKEN:8
+CALL:paren_expr
+SYM:11
+TOKEN:9
+KLEE: WARNING: [CONSTRAINT] statement_entry
+KLEE: WARNING: [CONSTRAINT] statement_branch_DO
+KLEE: WARNING: statement() returned successfully
+EXIT:0
+=== test000006.ktest ===
+ENTRY:4
+TOKEN:9
+SYM:5
+TOKEN:14
+KLEE: WARNING: [CONSTRAINT] statement_entry
+KLEE: WARNING: [CONSTRAINT] statement_branch_BLOCK
+KLEE: WARNING: statement() returned successfully
+EXIT:0
+=== test000007.ktest ===
+ENTRY:4
+TOKEN:8
+CALL:statement
+SYM:5
+TOKEN:14
+KLEE: WARNING: [CONSTRAINT] statement_entry
+KLEE: WARNING: [CONSTRAINT] statement_branch_BLOCK
+KLEE: WARNING: statement() returned successfully
+EXIT:0
+=== test000008.ktest ===
+ENTRY:4
+TOKEN:5
+CALL:statement
+SYM:14
+CALL:statement(self)
+SYM:5
+TOKEN:8
+KLEE: WARNING: [CONSTRAINT] statement_entry
+KLEE: WARNING: [CONSTRAINT] statement_branch_BLOCK
+KLEE: WARNING: statement() returned successfully
+EXIT:0
+=== test000009.ktest ===
+ENTRY:14
+CALL:expr
+SYM:11
+TOKEN:9
+KLEE: WARNING: [CONSTRAINT] statement_entry
+KLEE: WARNING: [CONSTRAINT] statement_branch_EXPR
+KLEE: WARNING: statement() returned successfully
+EXIT:0
+=== test000010.ktest ===
+ENTRY:8
+EXIT:1

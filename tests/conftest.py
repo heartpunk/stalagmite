@@ -44,6 +44,26 @@ def sample_program_replay() -> str:
 
 
 @pytest.fixture
+def sample_test_replay() -> str:
+    return (FIXTURES_DIR / "sample_test_replay.txt").read_text()
+
+
+@pytest.fixture
+def sample_expr_replay() -> str:
+    return (FIXTURES_DIR / "sample_expr_replay.txt").read_text()
+
+
+@pytest.fixture
+def sample_paren_expr_replay() -> str:
+    return (FIXTURES_DIR / "sample_paren_expr_replay.txt").read_text()
+
+
+@pytest.fixture
+def sample_statement_replay() -> str:
+    return (FIXTURES_DIR / "sample_statement_replay.txt").read_text()
+
+
+@pytest.fixture
 def single_success_block() -> str:
     return """\
 === test000001.ktest ===

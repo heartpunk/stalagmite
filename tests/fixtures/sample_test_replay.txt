@@ -1,0 +1,40 @@
+=== test000001.ktest ===
+ENTRY:14
+CALL:sum
+SYM:11
+KLEE: WARNING: [CONSTRAINT] test_entry
+KLEE: WARNING: [CONSTRAINT] test_exit
+KLEE: WARNING: test() returned successfully
+EXIT:0
+=== test000002.ktest ===
+ENTRY:14
+CALL:sum
+SYM:15
+KLEE: WARNING: [CONSTRAINT] test_entry
+KLEE: WARNING: [CONSTRAINT] test_exit
+KLEE: WARNING: test() returned successfully
+EXIT:0
+=== test000003.ktest ===
+ENTRY:14
+CALL:sum
+SYM:10
+TOKEN:7
+CALL:sum
+SYM:11
+KLEE: WARNING: [CONSTRAINT] test_entry
+KLEE: WARNING: [CONSTRAINT] test_branch_LESS
+KLEE: WARNING: [CONSTRAINT] test_exit
+KLEE: WARNING: test() returned successfully
+EXIT:0
+=== test000004.ktest ===
+ENTRY:14
+CALL:sum
+SYM:10
+TOKEN:14
+CALL:sum
+SYM:15
+KLEE: WARNING: [CONSTRAINT] test_entry
+KLEE: WARNING: [CONSTRAINT] test_branch_LESS
+KLEE: WARNING: [CONSTRAINT] test_exit
+KLEE: WARNING: test() returned successfully
+EXIT:0
