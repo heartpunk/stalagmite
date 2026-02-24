@@ -19,6 +19,8 @@ Usage:
         print(structural_signature(p), p['success'])
 """
 
+from __future__ import annotations
+
 import re
 
 

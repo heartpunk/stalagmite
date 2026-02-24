@@ -11,6 +11,8 @@ Usage:
     python assemble_grammar.py --data-dir ./output
 """
 
+from __future__ import annotations
+
 import argparse
 import json
 import sys
