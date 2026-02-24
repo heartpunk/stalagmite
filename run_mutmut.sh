@@ -20,6 +20,9 @@ echo ""
 
 cd "$(dirname "$0")"
 
+# Clean stale mutmut state for a fresh run
+rm -rf mutants/ mutmut-stats.json
+
 # Run mutmut, pipe through Unicode filter, save full log
 uv run mutmut run --max-children 4 2>&1 | perl -CSDA -pe '
   BEGIN{$|=1}
