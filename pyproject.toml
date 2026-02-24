@@ -19,5 +19,6 @@ test = [
 testpaths = ["tests"]
 
 [tool.mutmut]
-paths_to_mutate = ["replay_parser.py", "extract_productions.py"]
-test_command = "PYTHONPATH=..:$PYTHONPATH python -m pytest tests/unit/ tests/property/ -x -q"
+paths_to_mutate = ["replay_parser.py", "extract_productions.py", "assemble_grammar.py"]
+also_copy = ["replay_parser.py", "extract_productions.py", "assemble_grammar.py"]
+pytest_add_cli_args = ["tests/unit/", "tests/property/", "-x", "-q"]
