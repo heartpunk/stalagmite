@@ -163,6 +163,35 @@ EXIT:139
         assert result["test_id"] == "test000001.ktest"
         assert result["entry_sym"] == 14
 
+    def test_no_exit_line_exit_code_is_none(self):
+        # Mutants 19/20: key "exit_code" must exist with None when no EXIT line
+        block = """\
+=== test000001.ktest ===
+ENTRY:14
+TOKEN:15
+KLEE: WARNING: term() returned successfully
+"""
+        result = parse_replay_block(block)
+        assert "exit_code" in result
+        assert result["exit_code"] is None
+
+    def test_empty_line_mid_block_does_not_stop_parsing(self):
+        # Mutant 23: continue vs break on empty line — empty lines must be skipped
+        block = """\
+=== test000001.ktest ===
+ENTRY:14
+
+TOKEN:15
+EXIT:0
+"""
+        result = parse_replay_block(block)
+        assert result["tokens"] == [15]
+        assert result["exit_code"] == 0
+
+    # Mutant 130 (continue->break after EXIT line) is an equivalent mutant:
+    # EXIT is always the last non-empty line in well-formed replay output,
+    # so break and continue produce identical results for all valid inputs.
+
 
 class TestParseReplayFile:
     """Tests for parse_replay_file."""
