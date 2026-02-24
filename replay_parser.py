@@ -149,7 +149,7 @@ def parse_replay_block(block: str) -> dict:
         m = EXIT_RE.match(line)
         if m:
             result["exit_code"] = int(m.group(1))
-            continue
+            break
 
     return result
 

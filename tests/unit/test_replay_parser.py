@@ -152,6 +152,21 @@ EXIT:139
         result = parse_replay_block(block)
         assert result["exit_code"] == 139
 
+    def test_exit_is_terminal(self):
+        """Content after EXIT must not be parsed (EXIT is a terminal symbol)."""
+        block = """\
+=== test000001.ktest ===
+ENTRY:14
+TOKEN:13
+EXIT:0
+TOKEN:99
+CALL:ghost
+"""
+        result = parse_replay_block(block)
+        assert result["exit_code"] == 0
+        assert result["tokens"] == [13]
+        assert result["calls"] == []
+
     def test_whitespace_handling(self):
         block = """\
   === test000001.ktest ===
