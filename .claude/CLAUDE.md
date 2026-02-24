@@ -33,6 +33,25 @@ The build command depends on what changed:
 - C files: compile with `clang-11 -emit-llvm` and `llvm-link` per `run_term_bytes.sh`
 - Python files: run with `--help` or a small smoke test inside Docker
 
+## Mutation Testing
+**ALWAYS use the wrapper script to prevent OOM crashes and Unicode corruption:**
+```bash
+cd ~/code/stalagmite
+./run_mutmut.sh
+```
+
+**Why the wrapper?** Mutmut crashes with:
+1. **SIGKILL (OOM)** — pytest parallelism exhausts memory. Fix: `pyproject.toml` limits to `-n 4` (4 workers)
+2. **API 400 "invalid high surrogate"** — mutmut output contains emoji/ANSI/broken Unicode that breaks JSON serialization. Fix: wrapper filters to safe ASCII + labels
+
+**How it works:**
+- Runs mutmut, pipes output through Perl Unicode filter
+- Strips ANSI codes, converts emoji to `[LABEL]`, drops non-ASCII
+- Saves full log to `mutmut-run-<timestamp>.log` for inspection
+- Only safe ASCII reaches Claude (avoids transcript corruption)
+
+**If output is still huge:** Check the log file, or `tail -n 200 mutmut-run-<timestamp>.log`
+
 ## KLEE Environment
 - Docker image: `symbolic-grammar-mining`
 - KLEE runs inside Docker on abraxas (SSH host)
