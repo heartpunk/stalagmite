@@ -1,0 +1,86 @@
+
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+ Generating mutants
+    done in 961ms (4 files mutated, 0 ignored, 0 unmodified)
+
+ Listing all tests 
+ Listing all tests
+ Listing all tests
+Traceback (most recent call last):
+  File "/Users/heartpunk/code/stalagmite/.venv/bin/mutmut", line 10, in <module>
+    sys.exit(cli())
+             ~~~^^
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/click/core.py", line 1485, in __call__
+    return self.main(*args, **kwargs)
+           ~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/click/core.py", line 1406, in main
+    rv = self.invoke(ctx)
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/click/core.py", line 1873, in invoke
+    return _process_result(sub_ctx.command.invoke(sub_ctx))
+                           ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/click/core.py", line 1269, in invoke
+    return ctx.invoke(self.callback, **ctx.params)
+           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/click/core.py", line 824, in invoke
+    return callback(*args, **kwargs)
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/mutmut/__main__.py", line 1180, in run
+    _run(mutant_names, max_children)
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/mutmut/__main__.py", line 1217, in _run
+    collect_or_load_stats(runner)
+    ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/mutmut/__main__.py", line 993, in collect_or_load_stats
+    all_tests_result = runner.list_all_tests()
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/mutmut/__main__.py", line 633, in list_all_tests
+    exit_code = int(self.execute_pytest(pytest_args, plugins=[collector]))
+                    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/heartpunk/code/stalagmite/.venv/lib/python3.14/site-packages/mutmut/__main__.py", line 571, in execute_pytest
+    raise BadTestExecutionCommandsException(params)
+mutmut.__main__.BadTestExecutionCommandsException: Failed to run pytest with args: ['--rootdir=.', '--tb=native', '-x', '-q', '--collect-only', 'tests/unit/', 'tests/property/', '-x', '-q', '-n', '4']. If your config sets debug=true, the original pytest error should be above.
