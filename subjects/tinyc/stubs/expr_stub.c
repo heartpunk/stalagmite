@@ -29,7 +29,7 @@ node *expr(void) {
     fprintf(stderr, "CALL:expr\n");
 #endif
     int idx = expr_stub_idx;
-    if (idx >= MAX_EXPR_STUB_CALLS) idx = MAX_EXPR_STUB_CALLS - 1;
+    if (idx >= MAX_EXPR_STUB_CALLS) exit(1);
     expr_stub_idx++;
 
     node *x = new_node(expr_stub_kind[idx]);

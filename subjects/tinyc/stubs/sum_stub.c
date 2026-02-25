@@ -29,7 +29,7 @@ node *sum(void) {
     fprintf(stderr, "CALL:sum\n");
 #endif
     int idx = sum_stub_idx;
-    if (idx >= MAX_SUM_STUB_CALLS) idx = MAX_SUM_STUB_CALLS - 1;
+    if (idx >= MAX_SUM_STUB_CALLS) exit(1);
     sum_stub_idx++;
 
     node *x = new_node(sum_stub_kind[idx]);

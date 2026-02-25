@@ -29,7 +29,7 @@ node *paren_expr(void) {
     fprintf(stderr, "CALL:paren_expr\n");
 #endif
     int idx = paren_expr_stub_idx;
-    if (idx >= MAX_PAREN_EXPR_STUB_CALLS) idx = MAX_PAREN_EXPR_STUB_CALLS - 1;
+    if (idx >= MAX_PAREN_EXPR_STUB_CALLS) exit(1);
     paren_expr_stub_idx++;
 
     node *x = new_node(paren_expr_stub_kind[idx]);

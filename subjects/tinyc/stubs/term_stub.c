@@ -29,7 +29,7 @@ node *term(void) {
     fprintf(stderr, "CALL:term\n");
 #endif
     int idx = term_stub_idx;
-    if (idx >= MAX_TERM_STUB_CALLS) idx = MAX_TERM_STUB_CALLS - 1;
+    if (idx >= MAX_TERM_STUB_CALLS) exit(1);
     term_stub_idx++;
 
     node *x = new_node(term_stub_kind[idx]);

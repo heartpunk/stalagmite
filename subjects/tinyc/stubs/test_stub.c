@@ -33,7 +33,7 @@ node *test(void) {
     fprintf(stderr, "CALL:test\n");
 #endif
     int idx = test_stub_idx;
-    if (idx >= MAX_TEST_STUB_CALLS) idx = MAX_TEST_STUB_CALLS - 1;
+    if (idx >= MAX_TEST_STUB_CALLS) exit(1);
     test_stub_idx++;
 
     node *x = new_node(test_stub_kind[idx]);

@@ -29,7 +29,7 @@ node *statement(void) {
     fprintf(stderr, "CALL:statement\n");
 #endif
     int idx = stmt_stub_idx;
-    if (idx >= MAX_STMT_STUB_CALLS) idx = MAX_STMT_STUB_CALLS - 1;
+    if (idx >= MAX_STMT_STUB_CALLS) exit(1);
     stmt_stub_idx++;
 
     node *x = new_node(stmt_stub_kind[idx]);
