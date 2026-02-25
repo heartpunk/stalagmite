@@ -21,19 +21,133 @@ Usage:
 
 from __future__ import annotations
 
-import re
+from lark import Lark, Transformer
 
 
-# --- Regex patterns ---
+# --- Lark grammar for replay blocks ---
 
-BLOCK_HEADER_RE = re.compile(r"^=== (.+\.ktest) ===$")
-ENTRY_RE = re.compile(r"^ENTRY:(.+)$")
-TOKEN_RE = re.compile(r"^TOKEN:(\d+)$")
-CALL_RE = re.compile(r"^CALL:(\w+)(?:\((\w+)\))?$")
-SYM_RE = re.compile(r"^SYM:(\d+)$")
-CONSTRAINT_RE = re.compile(r"\[CONSTRAINT\]\s+(\w+)")
-EXIT_RE = re.compile(r"^EXIT:(\d+)$")
-SUCCESS_RE = re.compile(r"returned successfully")
+REPLAY_BLOCK_GRAMMAR = r"""
+    start: header? entry? _item*
+
+    header: BLOCK_HEADER
+    entry: ENTRY_LINE
+    _item: token | call | sym | constraint | success | exit
+    token: TOKEN_LINE
+    call: CALL_LINE
+    sym: SYM_LINE
+    constraint: CONSTRAINT_LINE
+    success: SUCCESS_LINE
+    exit: EXIT_LINE
+
+    BLOCK_HEADER: /=== .+\.ktest ===/
+    ENTRY_LINE: /ENTRY:\S+/
+    TOKEN_LINE: /TOKEN:\d+/
+    CALL_LINE: /CALL:\w+(\(\w+\))?/
+    SYM_LINE: /SYM:\d+/
+    CONSTRAINT_LINE: /KLEE:[^\n]*\[CONSTRAINT\][ \t]+\w+[^\n]*/
+    SUCCESS_LINE: /KLEE:[^\n]*returned successfully[^\n]*/
+    EXIT_LINE: /EXIT:\d+/
+
+    %ignore NEWLINE
+    %ignore NOISE_LINE
+    NEWLINE: /\n/
+    NOISE_LINE.-1: /[^\n]+/
+"""
+
+_parser = Lark(REPLAY_BLOCK_GRAMMAR, parser="lalr", start="start")
+
+
+def _empty_result() -> dict:
+    """Return a default empty result dict."""
+    return {
+        "test_id": None,
+        "entry_sym": None,
+        "tokens": [],
+        "calls": [],
+        "syms": [],
+        "events": [],
+        "constraints": [],
+        "success": False,
+        "exit_code": None,
+    }
+
+
+class ReplayBlockTransformer(Transformer):
+    """Transform a parsed replay block tree into a structured dict."""
+
+    def header(self, items):
+        text = str(items[0])
+        return ("header", text[4:-4])
+
+    def entry(self, items):
+        text = str(items[0])
+        val_str = text[6:]
+        try:
+            return ("entry", int(val_str))
+        except ValueError:
+            return ("entry", val_str)
+
+    def token(self, items):
+        return ("token", int(str(items[0])[6:]))
+
+    def call(self, items):
+        return ("call", str(items[0])[5:])
+
+    def sym(self, items):
+        return ("sym", int(str(items[0])[4:]))
+
+    def constraint(self, items):
+        text = str(items[0])
+        tag = "[CONSTRAINT]"
+        idx = text.index(tag)
+        pos = idx + len(tag)
+        while pos < len(text) and text[pos] in " \t":
+            pos += 1
+        start = pos
+        while pos < len(text) and (text[pos].isalnum() or text[pos] == "_"):
+            pos += 1
+        return ("constraint", text[start:pos])
+
+    def success(self, items):
+        return ("success", True)
+
+    def exit(self, items):
+        return ("exit", int(str(items[0])[5:]))
+
+    def start(self, items):
+        result = _empty_result()
+        exit_seen = False
+        for tagged in items:
+            tag, val = tagged
+            if tag == "header":
+                result["test_id"] = val
+                continue
+            if exit_seen:
+                continue
+            if tag == "entry":
+                result["entry_sym"] = val
+                result["events"].append(("ENTRY", val))
+            elif tag == "token":
+                result["tokens"].append(val)
+                result["events"].append(("TOKEN", val))
+            elif tag == "call":
+                result["calls"].append(val)
+                result["events"].append(("CALL", val))
+            elif tag == "sym":
+                result["syms"].append(val)
+                result["events"].append(("SYM", val))
+            elif tag == "constraint":
+                result["constraints"].append(val)
+            elif tag == "success":
+                result["success"] = True
+            elif tag == "exit":
+                result["exit_code"] = val
+                exit_seen = True
+        return result
+
+
+_transformer = ReplayBlockTransformer()
+
 
 # Token enum from tiny_symex.c
 # enum { DO_SYM, ELSE_SYM, IF_SYM, WHILE_SYM, LBRA, RBRA, LPAR, RPAR,
@@ -60,6 +174,12 @@ SYM_NAMES = {
 SYM_IDS = {v: k for k, v in SYM_NAMES.items()}
 
 
+def _is_block_header(line: str) -> bool:
+    """Check if a line is a block header."""
+    s = line.strip()
+    return s.startswith("=== ") and s.endswith(".ktest ===")
+
+
 def parse_replay_block(block: str) -> dict:
     """Parse one === testNNNN.ktest === block into structured data.
 
@@ -77,81 +197,21 @@ def parse_replay_block(block: str) -> dict:
         success: bool — whether "returned successfully" appeared
         exit_code: int | None — EXIT:N value if present
     """
-    result = {
-        "test_id": None,
-        "entry_sym": None,
-        "tokens": [],
-        "calls": [],
-        "syms": [],
-        "events": [],
-        "constraints": [],
-        "success": False,
-        "exit_code": None,
-    }
-
-    for line in block.strip().splitlines():
-        line = line.strip()
-        if not line:
-            continue
-
-        m = BLOCK_HEADER_RE.match(line)
-        if m:
-            result["test_id"] = m.group(1)
-            continue
-
-        m = ENTRY_RE.match(line)
-        if m:
-            val = m.group(1)
-            try:
-                result["entry_sym"] = int(val)
-                result["events"].append(("ENTRY", int(val)))
-            except ValueError:
-                result["entry_sym"] = val
-                result["events"].append(("ENTRY", val))
-            continue
-
-        m = TOKEN_RE.match(line)
-        if m:
-            tok = int(m.group(1))
-            result["tokens"].append(tok)
-            result["events"].append(("TOKEN", tok))
-            continue
-
-        m = CALL_RE.match(line)
-        if m:
-            func = m.group(1)
-            qualifier = m.group(2)
-            if qualifier:
-                call_name = f"{func}({qualifier})"
-            else:
-                call_name = func
-            result["calls"].append(call_name)
-            result["events"].append(("CALL", call_name))
-            continue
-
-        m = SYM_RE.match(line)
-        if m:
-            sym_val = int(m.group(1))
-            result["syms"].append(sym_val)
-            result["events"].append(("SYM", sym_val))
-            continue
-
-        if "[CONSTRAINT]" in line:
-            m = CONSTRAINT_RE.search(line)
-            if m:
-                result["constraints"].append(m.group(1))
-            continue
-
-        if SUCCESS_RE.search(line):
-            result["success"] = True
-            continue
-
-        m = EXIT_RE.match(line)
-        if m:
-            result["exit_code"] = int(m.group(1))
-            break
-
-    return result
+    if not block or not block.strip():
+        return _empty_result()
+    try:
+        cleaned = "\n".join(line.strip() for line in block.splitlines())
+        tree = _parser.parse(cleaned)
+        return _transformer.transform(tree)
+    except Exception:
+        # Fallback for malformed blocks — extract at least the test_id
+        result = _empty_result()
+        for line in block.strip().splitlines():
+            s = line.strip()
+            if _is_block_header(s):
+                result["test_id"] = s[4:-4]
+                break
+        return result
 
 
 def parse_replay_file(text: str) -> list[dict]:
@@ -164,7 +224,7 @@ def parse_replay_file(text: str) -> list[dict]:
     current_lines: list[str] = []
 
     for line in text.splitlines():
-        if BLOCK_HEADER_RE.match(line.strip()):
+        if _is_block_header(line):
             if current_lines:
                 blocks.append("\n".join(current_lines))
             current_lines = [line]
