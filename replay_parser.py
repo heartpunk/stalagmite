@@ -139,7 +139,7 @@ class ReplayBlockTransformer(Transformer):
             elif tag == "constraint":
                 result["constraints"].append(val)
             elif tag == "success":
-                result["success"] = True
+                result["success"] = val
             elif tag == "exit":
                 result["exit_code"] = val
                 exit_seen = True

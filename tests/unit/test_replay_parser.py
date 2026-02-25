@@ -286,6 +286,20 @@ EXIT:0
         assert len(results) == 1
         assert results[0]["test_id"] == "test000001.ktest"
 
+    def test_line_with_equals_prefix_not_treated_as_header(self):
+        """A line starting with '=== ' but not ending '.ktest ===' is noise."""
+        text = """\
+=== test000001.ktest ===
+ENTRY:14
+=== some debug output ===
+TOKEN:15
+EXIT:0
+"""
+        results = parse_replay_file(text)
+        assert len(results) == 1
+        assert results[0]["tokens"] == [15]
+        assert results[0]["exit_code"] == 0
+
 
 class TestSymName:
     """Tests for sym_name."""
