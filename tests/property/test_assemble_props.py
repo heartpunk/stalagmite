@@ -6,6 +6,7 @@ from hypothesis import HealthCheck, given, settings
 from assemble_grammar import (
     assemble_grammar,
     assemble_nt,
+    classify_consumed,
     find_block,
     find_optionality,
     find_repetition,
@@ -20,6 +21,21 @@ terminal_syms = st.integers(min_value=0, max_value=12)
 # Non-terminal SYM values (ID=13, INT=14, EOI=15)
 non_terminal_syms = st.integers(min_value=13, max_value=15)
 callee_names = st.sampled_from(["term", "sum", "test", "expr", "paren_expr", "statement"])
+# Event types for classify_consumed testing
+event_types = st.sampled_from(["SYM", "TOKEN", "CALL", "ENTRY"])
+sym_values = st.integers(min_value=0, max_value=15)
+
+
+@st.composite
+def event_lists(draw):
+    """Generate plausible event lists with SYM, TOKEN, CALL, and ENTRY events."""
+    n = draw(st.integers(min_value=0, max_value=12))
+    events = []
+    for _ in range(n):
+        ev_type = draw(event_types)
+        ev_val = draw(sym_values) if ev_type in ("SYM", "TOKEN", "ENTRY") else draw(callee_names)
+        events.append([ev_type, ev_val])
+    return events
 
 
 def make_rep_spines(callee: str, sep: int, n_calls: list[int]) -> list[list]:
@@ -238,3 +254,53 @@ class TestAssembleGrammarProperties:
                     line.startswith(nt) and "::=" in line
                     for line in grammar.splitlines()
                 ), f"{nt} not found in grammar"
+
+
+class TestClassifyConsumedProperties:
+    @given(events=event_lists())
+    @settings(
+        max_examples=100,
+        suppress_health_check=[HealthCheck.differing_executors],
+    )
+    def test_consumed_syms_always_have_token_following(self, events):
+        """For every consumed index i, TOKEN follows before any CALL in (i, ...)."""
+        consumed = classify_consumed(events)
+        for i in consumed:
+            found_token = False
+            for j in range(i + 1, len(events)):
+                if events[j][0] == "TOKEN":
+                    found_token = True
+                    break
+                elif events[j][0] == "CALL":
+                    break
+            assert found_token, f"index {i} in consumed but no TOKEN before CALL"
+
+    @given(events=event_lists())
+    @settings(
+        max_examples=100,
+        suppress_health_check=[HealthCheck.differing_executors],
+    )
+    def test_non_consumed_syms_have_call_or_end(self, events):
+        """For every SYM not in consumed, either CALL follows before TOKEN or it's at trace end."""
+        consumed = classify_consumed(events)
+        for i, ev in enumerate(events):
+            if ev[0] != "SYM" or i in consumed:
+                continue
+            # Must have CALL before TOKEN, or no TOKEN/CALL at all
+            for j in range(i + 1, len(events)):
+                if events[j][0] == "TOKEN":
+                    assert False, f"SYM at {i} not consumed but TOKEN at {j} with no CALL"
+                elif events[j][0] == "CALL":
+                    break  # CALL found before TOKEN — correct
+
+    @given(events=event_lists())
+    @settings(
+        max_examples=100,
+        suppress_health_check=[HealthCheck.differing_executors],
+    )
+    def test_only_sym_indices_in_consumed(self, events):
+        """Every index in consumed points to a SYM event."""
+        consumed = classify_consumed(events)
+        for i in consumed:
+            assert i < len(events), f"index {i} out of range"
+            assert events[i][0] == "SYM", f"index {i} is {events[i][0]}, not SYM"

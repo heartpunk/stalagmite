@@ -2,7 +2,6 @@
 ENTRY:14
 CALL:term
 SYM:15
-TOKEN:15
 KLEE: WARNING: [CONSTRAINT] sum_entry
 KLEE: WARNING: [CONSTRAINT] sum_exit
 KLEE: WARNING: sum() returned successfully
@@ -14,7 +13,6 @@ SYM:8
 TOKEN:8
 CALL:term
 SYM:15
-TOKEN:15
 KLEE: WARNING: [CONSTRAINT] sum_entry
 KLEE: WARNING: [CONSTRAINT] sum_branch_binop
 KLEE: WARNING: [CONSTRAINT] sum_exit
@@ -30,7 +28,6 @@ SYM:8
 TOKEN:8
 CALL:term
 SYM:15
-TOKEN:15
 KLEE: WARNING: [CONSTRAINT] sum_entry
 KLEE: WARNING: [CONSTRAINT] sum_branch_binop
 KLEE: WARNING: [CONSTRAINT] sum_branch_binop
@@ -41,7 +38,6 @@ EXIT:0
 ENTRY:14
 CALL:term
 SYM:10
-TOKEN:10
 KLEE: WARNING: [CONSTRAINT] sum_entry
 KLEE: WARNING: [CONSTRAINT] sum_exit
 KLEE: WARNING: sum() returned successfully

@@ -107,28 +107,27 @@ class TestExtractNtProductions:
         assert call_counts == [1, 2, 3]
 
     def test_sum_single_term_group(self, sample_sum_replay):
-        """(14,(term,)) group has 2 paths with different tokens."""
+        """(14,(term,)) group has 2 paths with no consumed tokens."""
         prods = extract_nt_productions(sample_sum_replay, "sum")
         single = next(p for p in prods if len(p["calls"]) == 1)
         assert single["path_count"] == 2
-        # TOKEN:15 (EOI) from test000001, TOKEN:10 (LESS) from test000004
+        # No TOKEN events in base case: trailing TOKENs were follow-tokens
         flat = {tuple(s) for s in single["all_token_sequences"]}
-        assert (15,) in flat
-        assert (10,) in flat
+        assert flat == {()}
 
     def test_sum_binop_tokens(self, sample_sum_replay):
         """Two-call group has interleaved binop token."""
         prods = extract_nt_productions(sample_sum_replay, "sum")
         two_call = next(p for p in prods if len(p["calls"]) == 2)
-        # test000002: TOKEN:8 (PLUS), TOKEN:15 (EOI)
-        assert two_call["all_token_sequences"] == [[8, 15]]
+        # test000002: TOKEN:8 (PLUS) — trailing TOKEN:15 was follow-token
+        assert two_call["all_token_sequences"] == [[8]]
 
     def test_sum_three_call_tokens(self, sample_sum_replay):
         """Three-call group has two binop tokens."""
         prods = extract_nt_productions(sample_sum_replay, "sum")
         three_call = next(p for p in prods if len(p["calls"]) == 3)
-        # test000003: TOKEN:9 (MINUS), TOKEN:8 (PLUS), TOKEN:15 (EOI)
-        assert three_call["all_token_sequences"] == [[9, 8, 15]]
+        # test000003: TOKEN:9 (MINUS), TOKEN:8 (PLUS) — trailing TOKEN:15 was follow-token
+        assert three_call["all_token_sequences"] == [[9, 8]]
 
     def test_program_literal_entry(self, sample_program_replay):
         prods = extract_nt_productions(sample_program_replay, "program")

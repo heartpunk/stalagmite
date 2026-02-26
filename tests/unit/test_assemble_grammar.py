@@ -13,6 +13,7 @@ from assemble_grammar import (
     assemble_entry_group,
     assemble_grammar,
     assemble_nt,
+    classify_consumed,
     entry_dispatched,
     extract_spine,
     find_block,
@@ -122,6 +123,62 @@ class TestEntryDispatched:
 
 
 # ---------------------------------------------------------------------------
+# TestClassifyConsumed
+# ---------------------------------------------------------------------------
+
+
+class TestClassifyConsumed:
+    def test_empty_events(self):
+        assert classify_consumed([]) == set()
+
+    def test_no_sym_events(self):
+        events = [["ENTRY", 14], ["TOKEN", 15], ["CALL", "term"]]
+        assert classify_consumed(events) == set()
+
+    def test_sym_at_end_not_consumed(self):
+        events = [["ENTRY", 14], ["CALL", "term"], ["SYM", 15]]
+        assert classify_consumed(events) == set()
+
+    def test_sym_then_token_consumed(self):
+        events = [["SYM", 8], ["TOKEN", 8]]
+        assert classify_consumed(events) == {0}
+
+    def test_sym_then_call_not_consumed(self):
+        events = [["SYM", 8], ["CALL", "term"]]
+        assert classify_consumed(events) == set()
+
+    def test_mixed_consumed_and_not(self):
+        # sum-like: CALL, SYM(consumed via TOKEN), CALL, SYM(end)
+        events = [
+            ["CALL", "term"], ["SYM", 8], ["TOKEN", 8],
+            ["CALL", "term"], ["SYM", 15],
+        ]
+        assert classify_consumed(events) == {1}
+
+    def test_multiple_consumed(self):
+        events = [["SYM", 8], ["TOKEN", 8], ["CALL", "x"], ["SYM", 9], ["TOKEN", 9]]
+        assert classify_consumed(events) == {0, 3}
+
+    def test_real_sum_base(self):
+        # sum base case: ENTRY, CALL:term, SYM:15 (EOI, not consumed)
+        events = [["ENTRY", 14], ["CALL", "term"], ["SYM", 15]]
+        assert classify_consumed(events) == set()
+
+    def test_real_sum_binop(self):
+        # sum with one binop: CALL:term, SYM:8, TOKEN:8, CALL:term, SYM:15
+        events = [
+            ["ENTRY", 14], ["CALL", "term"], ["SYM", 8], ["TOKEN", 8],
+            ["CALL", "term"], ["SYM", 15],
+        ]
+        assert classify_consumed(events) == {2}
+
+    def test_real_paren_expr(self):
+        # paren_expr: ENTRY, TOKEN, CALL:expr, SYM:7, TOKEN:14
+        events = [["ENTRY", 6], ["TOKEN", 14], ["CALL", "expr"], ["SYM", 7], ["TOKEN", 14]]
+        assert classify_consumed(events) == {3}
+
+
+# ---------------------------------------------------------------------------
 # TestExtractSpine
 # ---------------------------------------------------------------------------
 
@@ -156,19 +213,17 @@ class TestExtractSpine:
         prod = make_prod(14, ["sum"], events)
         assert extract_spine(prod) == [("CALL", "sum")]
 
-    def test_consistent_trailing_sym_included(self):
-        # SYM:7(RPAR) consistently trails all patterns → include
+    def test_consumed_trailing_sym_included(self):
+        # SYM:7(RPAR) followed by TOKEN → consumed → include
         events = [["ENTRY", 6], ["TOKEN", 14], ["CALL", "expr"], ["SYM", 7], ["TOKEN", 11]]
-        pat2 = [["ENTRY", 6], ["TOKEN", 8], ["CALL", "expr"], ["SYM", 7], ["TOKEN", 15]]
-        prod = make_prod(6, ["expr"], events, all_event_patterns=[events, pat2])
+        prod = make_prod(6, ["expr"], events)
         spine = extract_spine(prod)
         assert spine == [("CALL", "expr"), ("SYM", 7)]
 
-    def test_inconsistent_trailing_sym_excluded(self):
-        # SYM varies across patterns (15 vs 10) → inconsistent → exclude
-        events1 = [["ENTRY", 14], ["CALL", "term"], ["SYM", 15]]
-        events2 = [["ENTRY", 14], ["CALL", "term"], ["SYM", 10], ["TOKEN", 10]]
-        prod = make_prod(14, ["term"], events1, all_event_patterns=[events1, events2])
+    def test_non_consumed_trailing_sym_excluded(self):
+        # SYM:10(LESS) at end with no TOKEN → not consumed → excluded
+        events = [["ENTRY", 14], ["CALL", "term"], ["SYM", 10]]
+        prod = make_prod(14, ["term"], events)
         spine = extract_spine(prod)
         assert spine == [("CALL", "term")]
 
@@ -415,7 +470,7 @@ class TestAssembleEntryGroup:
             ["CALL", "term"], ["SYM", 8], ["TOKEN", 8], ["CALL", "term"], ["SYM", 15],
         ]
         prods = [
-            make_prod(14, ["term"], e1, all_event_patterns=[e1, [["ENTRY", 14], ["CALL", "term"], ["SYM", 10], ["TOKEN", 10]]]),
+            make_prod(14, ["term"], e1),
             make_prod(14, ["term", "term"], e2),
             make_prod(14, ["term", "term", "term"], e3),
         ]
@@ -439,14 +494,12 @@ class TestAssembleEntryGroup:
         assert result == "LBRA statement* RBRA"
 
     def test_optionality_pattern(self):
-        # Trailing SYMs vary across paths (15 in some, 11 in others) → not included
+        # SYM:15(EOI) not consumed → not included; SYM:10(LESS) consumed → separator
         e1 = [["ENTRY", 14], ["CALL", "sum"], ["SYM", 15]]
-        e1b = [["ENTRY", 14], ["CALL", "sum"], ["SYM", 11]]
         e2 = [["ENTRY", 14], ["CALL", "sum"], ["SYM", 10], ["TOKEN", 7], ["CALL", "sum"], ["SYM", 15]]
-        e2b = [["ENTRY", 14], ["CALL", "sum"], ["SYM", 10], ["TOKEN", 14], ["CALL", "sum"], ["SYM", 11]]
         prods = [
-            make_prod(14, ["sum"], e1, all_event_patterns=[e1, e1b]),
-            make_prod(14, ["sum", "sum"], e2, all_event_patterns=[e2, e2b]),
+            make_prod(14, ["sum"], e1),
+            make_prod(14, ["sum", "sum"], e2),
         ]
         result = assemble_entry_group(14, prods)
         assert result == "sum (LESS sum)?"

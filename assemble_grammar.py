@@ -39,33 +39,24 @@ def render_sym(v: int) -> str:
     return SYM_NAMES.get(v, f"SYM_{v}")
 
 
-def _all_structural_patterns(all_event_patterns: list) -> list[list]:
-    """Extract structural sequences from all event patterns.
+def classify_consumed(events: list) -> set[int]:
+    """Return indices of SYM events that are consumed per TOKEN-after-SYM.
 
-    A structural sequence contains only CALL events (with (self) stripped)
-    and grammar-terminal SYM events (values 0-12).
+    A SYM at index i is consumed iff a TOKEN event follows it before any
+    CALL event.  This criterion is mechanically verified in
+    stalactite/lean/TokenAfterSym.lean.
     """
-    result = []
-    for pattern in all_event_patterns:
-        struct: list[tuple] = []
-        for ev in pattern:
-            ev_type, ev_val = ev[0], ev[1]
-            if ev_type == "CALL":
-                struct.append(("CALL", str(ev_val).split("(")[0]))
-            elif ev_type == "SYM" and is_grammar_terminal(ev_val):
-                struct.append(("SYM", int(ev_val)))
-        result.append(struct)
-    return result
-
-
-def _trailing_sym_consistent(sym_value: int, struct_patterns: list[list]) -> bool:
-    """True if ALL structural patterns end with (SYM, sym_value)."""
-    if not struct_patterns:
-        return False
-    for sp in struct_patterns:
-        if not sp or sp[-1] != ("SYM", sym_value):
-            return False
-    return True
+    consumed: set[int] = set()
+    for i, ev in enumerate(events):
+        if ev[0] != "SYM":
+            continue
+        for j in range(i + 1, len(events)):
+            if events[j][0] == "TOKEN":
+                consumed.add(i)
+                break
+            elif events[j][0] == "CALL":
+                break
+    return consumed
 
 
 def entry_dispatched(events: list) -> bool:
@@ -85,44 +76,21 @@ def entry_dispatched(events: list) -> bool:
 def extract_spine(prod: dict) -> list[tuple]:
     """Extract grammar spine from a production dict.
 
-    The spine contains CALL events and grammar-terminal SYM events that are
-    either:
-      (a) separators — a grammar-terminal SYM with a CALL following it in
-          the structural sequence, OR
-      (b) consumed terminals — a grammar-terminal SYM that is consistently
-          the last structural element across ALL event patterns for this
-          production (meaning the NT always consumes it before returning).
+    The spine contains CALL events and consumed grammar-terminal SYM events.
+    A SYM is consumed iff TOKEN follows it before any CALL (the TOKEN-after-SYM
+    criterion, mechanically verified in stalactite/lean/TokenAfterSym.lean).
 
     Self-recursive call suffixes like (self) are stripped.
     """
     events = prod["events"]
-    all_patterns = prod.get("all_event_patterns") or [prod["events"]]
-    struct_patterns = _all_structural_patterns(all_patterns)
-
-    # Build structural sequence from representative events
-    struct: list[tuple] = []
-    for ev in events:
+    consumed = classify_consumed(events)
+    spine: list[tuple] = []
+    for i, ev in enumerate(events):
         ev_type, ev_val = ev[0], ev[1]
         if ev_type == "CALL":
-            struct.append(("CALL", str(ev_val).split("(")[0]))
-        elif ev_type == "SYM" and is_grammar_terminal(ev_val):
-            struct.append(("SYM", int(ev_val)))
-
-    spine: list[tuple] = []
-    for i, ev in enumerate(struct):
-        if ev[0] == "CALL":
-            spine.append(ev)
-        elif ev[0] == "SYM":
-            # Include as separator if a CALL follows in the structural sequence
-            call_follows = any(
-                struct[j][0] == "CALL" for j in range(i + 1, len(struct))
-            )
-            if call_follows:
-                spine.append(ev)
-            # Include as consumed terminal if consistently last across all patterns
-            elif _trailing_sym_consistent(ev[1], struct_patterns):
-                spine.append(ev)
-
+            spine.append(("CALL", str(ev_val).split("(")[0]))
+        elif ev_type == "SYM" and i in consumed and is_grammar_terminal(ev_val):
+            spine.append(("SYM", int(ev_val)))
     return spine
 
 
