@@ -21,7 +21,20 @@ Usage:
 
 from __future__ import annotations
 
+import subprocess
+from pathlib import Path
+
 from lark import Lark, Transformer
+
+
+def read_text_maybe_zst(path: Path) -> str:
+    """Read a text file, transparently decompressing .zst if needed."""
+    if path.suffix == ".zst":
+        return subprocess.run(
+            ["zstd", "-dqc", str(path)],
+            capture_output=True, text=True, check=True,
+        ).stdout
+    return path.read_text()
 
 
 # --- Lark grammar for replay blocks ---

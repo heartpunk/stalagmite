@@ -14,23 +14,13 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
 from pathlib import Path
-
-
-def _read_text_maybe_zst(path: Path) -> str:
-    """Read a text file, transparently decompressing .zst if needed."""
-    if path.suffix == ".zst":
-        return subprocess.run(
-            ["zstd", "-dqc", str(path)],
-            capture_output=True, text=True, check=True,
-        ).stdout
-    return path.read_text()
 
 from replay_parser import (
     group_by_signature,
     parse_replay_file,
+    read_text_maybe_zst,
     sym_name,
 )
 
@@ -135,7 +125,7 @@ def extract_all_productions(data_dir: str | Path) -> dict[str, list[dict]]:
         if not replay_file.exists():
             replay_file = data_dir / f"replay_compositional_{nt}.txt"
         if replay_file.exists():
-            text = _read_text_maybe_zst(replay_file)
+            text = read_text_maybe_zst(replay_file)
             results[nt] = extract_nt_productions(text, nt)
     return results
 
@@ -169,7 +159,7 @@ def main() -> int:
     elif args.replay_file:
         if not args.nt:
             parser.error("--nt is required when providing a single replay file")
-        text = _read_text_maybe_zst(Path(args.replay_file))
+        text = read_text_maybe_zst(Path(args.replay_file))
         result = {args.nt: extract_nt_productions(text, args.nt)}
     else:
         parser.error("Provide either a replay file or --data-dir")

@@ -13,23 +13,13 @@ Usage:
 import argparse
 import json
 import re
-import subprocess
 import sys
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-
-def _read_text_maybe_zst(path: Path) -> str:
-    """Read a text file, transparently decompressing .zst if needed."""
-    if path.suffix == ".zst":
-        return subprocess.run(
-            ["zstd", "-dqc", str(path)],
-            capture_output=True, text=True, check=True,
-        ).stdout
-    return path.read_text()
-
 from lark import Lark, Transformer, v_args
+from replay_parser import read_text_maybe_zst
 
 
 # ---------------------------------------------------------------------------
@@ -94,7 +84,7 @@ def parse_per_test_markers(markers_path):
     current_name = None
     current_markers = []
 
-    text = _read_text_maybe_zst(Path(markers_path))
+    text = read_text_maybe_zst(Path(markers_path))
     for line in text.splitlines():
         delim = TEST_DELIM_RE.match(line)
         if delim:
