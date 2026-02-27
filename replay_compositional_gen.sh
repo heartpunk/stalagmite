@@ -252,7 +252,7 @@ ENDSCRIPT
 }
 
 # --- Build the full inner script ---
-inner_script="set -eo pipefail; exec 2>&1; "
+inner_script="set -eo pipefail; exec 2>&1; which zstd >/dev/null 2>&1 || apt-get update -qq && apt-get install -y -qq zstd >/dev/null 2>&1; "
 
 inner_script+="$(gen_plugin_build)"
 inner_script+="$(gen_compile_common)"
