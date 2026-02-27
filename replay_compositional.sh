@@ -205,14 +205,21 @@ gen_replay_loop() {
 export LD_LIBRARY_PATH=${KLEE_LIB}:\${LD_LIBRARY_PATH:-}
 
 KTEST_DIR="${DATA}/klee-${nt}-stubbed"
-OUTFILE="${OUTPUT}/replay_compositional_${nt}.txt"
+OUTFILE="${OUTPUT}/replay_compositional_${nt}.txt.zst"
 
 if [ ! -d "\$KTEST_DIR" ]; then
     echo "[replay] ERROR: \$KTEST_DIR does not exist. Run run_compositional.sh first."
     exit 1
 fi
 
-> "\$OUTFILE"
+# Stream through zstd for ~99% compression on repetitive trace data
+ZSTD_PID=""
+FIFO="/tmp/${nt}_replay_fifo"
+rm -f "\$FIFO"
+mkfifo "\$FIFO"
+zstd -q -o "\$OUTFILE" < "\$FIFO" &
+ZSTD_PID=\$!
+exec 3>"\$FIFO"
 
 # Use find+sort for ARG_MAX safety (handles large test directories)
 find "\$KTEST_DIR" -name "*.ktest" -type f | sort > /tmp/${nt}_ktests.txt
@@ -234,11 +241,11 @@ while IFS= read -r ktest; do
     EXIT_CODE=0
     OUTPUT_BLOCK=\$(KTEST_FILE="\$ktest" timeout 5 ${TINYC}/${nt}_replay 2>&1) || EXIT_CODE=\$?
 
-    echo "=== \$TESTNAME ===" >> "\$OUTFILE"
+    echo "=== \$TESTNAME ===" >&3
     if [ -n "\$OUTPUT_BLOCK" ]; then
-        echo "\$OUTPUT_BLOCK" >> "\$OUTFILE"
+        echo "\$OUTPUT_BLOCK" >&3
     fi
-    echo "EXIT:\$EXIT_CODE" >> "\$OUTFILE"
+    echo "EXIT:\$EXIT_CODE" >&3
 
     if echo "\$OUTPUT_BLOCK" | grep -q "returned successfully"; then
         SUCCESS=\$((SUCCESS + 1))
@@ -255,10 +262,15 @@ done < /tmp/${nt}_ktests.txt
 
 rm -f /tmp/${nt}_ktests.txt
 
+# Close the write fd and wait for zstd to finish
+exec 3>&-
+wait \$ZSTD_PID
+rm -f "\$FIFO"
+
 echo ""
 echo "[replay] === ${nt}() ==="
 echo "[replay] Total: \$TOTAL | Success: \$SUCCESS | Fail: \$FAIL | Error: \$ERROR"
-echo "[replay] Output: replay_compositional_${nt}.txt"
+echo "[replay] Output: replay_compositional_${nt}.txt.zst"
 
 ENDSCRIPT
 }

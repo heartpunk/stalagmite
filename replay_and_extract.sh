@@ -5,7 +5,7 @@ log() { echo "[$(date +%H:%M:%S)] $*"; }
 die() { log "ERROR: $*"; exit 1; }
 
 KLEE_OUTPUT_DIR="klee-term-bytes"
-REPLAY_MARKERS_FILE="per_test_markers.txt"
+REPLAY_MARKERS_FILE="per_test_markers.txt.zst"
 
 log "=== Native replay via libkleeRuntest ==="
 log "Replays each .ktest through the real parser, capturing per-test markers."
@@ -64,7 +64,8 @@ export LD_LIBRARY_PATH=/stalagmite/klee/build/lib:${LD_LIBRARY_PATH:-} &&
 
 echo "[replay] Replaying .ktest files..." &&
 KTEST_DIR="/stalagmite/data/'"$KLEE_OUTPUT_DIR"'" &&
-OUTFILE="/stalagmite-host/'"$REPLAY_MARKERS_FILE"'" &&
+OUTFILE_ZST="/stalagmite-host/'"$REPLAY_MARKERS_FILE"'" &&
+OUTFILE="/tmp/per_test_markers_raw.txt" &&
 > "$OUTFILE" &&
 
 TOTAL=$(ls "$KTEST_DIR"/*.ktest 2>/dev/null | wc -l) &&
@@ -101,7 +102,12 @@ grep "\[CONSTRAINT\]" "$OUTFILE" | sed "s/.*\[CONSTRAINT\] //" | sed "s/:.*//" |
 
 echo "" &&
 echo "[results] Sample (first 3 tests):" &&
-head -30 "$OUTFILE"'
+head -30 "$OUTFILE" &&
+
+echo "" &&
+echo "[compress] Compressing to .zst..." &&
+zstd -q --rm -o "$OUTFILE_ZST" "$OUTFILE" &&
+echo "[compress] Done: '"$REPLAY_MARKERS_FILE"'"'
 
 log "=== Done — per-test markers at $REPLAY_MARKERS_FILE ==="
 log "Next: run extract_ebnf.py on $REPLAY_MARKERS_FILE"
