@@ -512,6 +512,84 @@ def compute_nt_sccs(
 
 
 # ---------------------------------------------------------------------------
+# Phase 6b: Return struct extraction
+# ---------------------------------------------------------------------------
+
+def extract_return_struct(
+    nodes: list[dict], functions: dict[str, dict], nts: set[str],
+) -> dict | None:
+    """Extract the struct definition matching NT return types.
+
+    Walks top-level RecordDecl nodes and matches against the return types
+    of nonterminal functions. Returns {"name", "tag", "fields"} or None.
+    """
+    # Collect NT return types
+    nt_return_types = {functions[nt]["return_type"] for nt in nts}
+
+    for node in nodes:
+        if node.get("kind") != "RecordDecl":
+            continue
+        struct_name = node.get("name", "")
+        if not struct_name:
+            continue
+        tag = f"struct {struct_name}"
+        # Check if any NT returns this struct (as pointer or direct)
+        matches = any(
+            tag in rt or struct_name == rt or f"{struct_name} *" in rt
+            for rt in nt_return_types
+        )
+        if not matches:
+            continue
+        # Check this is a definition (has FieldDecl children), not a forward decl
+        fields = []
+        for child in node.get("inner", []):
+            if child.get("kind") == "FieldDecl":
+                fields.append({
+                    "name": child.get("name", ""),
+                    "type": child.get("type", {}).get("qualType", ""),
+                })
+        if not fields:
+            continue
+        return {"name": struct_name, "tag": tag, "fields": fields}
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Phase 6c: Direct lexer call counting
+# ---------------------------------------------------------------------------
+
+def count_direct_lexer_calls(
+    functions: dict[str, dict], nts: set[str], lexer: str,
+) -> dict[str, int]:
+    """Count direct calls to the lexer function within each NT's body.
+
+    Returns {nt_name: count}. Only counts direct CallExpr to lexer,
+    not transitive calls through other functions.
+    """
+    result = {}
+    for nt_name in nts:
+        count = _count_calls_to(functions[nt_name]["body"], lexer, functions)
+        result[nt_name] = count
+    return result
+
+
+def _count_calls_to(
+    node: dict, target: str, functions: dict[str, dict],
+) -> int:
+    """Count CallExpr nodes targeting a specific function in a subtree."""
+    count = 0
+    if node.get("kind") == "CallExpr":
+        children = node.get("inner", [])
+        if children:
+            callee_name = _extract_callee_name(children[0])
+            if callee_name == target:
+                count += 1
+    for child in node.get("inner", []):
+        count += _count_calls_to(child, target, functions)
+    return count
+
+
+# ---------------------------------------------------------------------------
 # Phase 7: Token enum detection
 # ---------------------------------------------------------------------------
 
@@ -701,6 +779,12 @@ def analyze(source_file: str, entry: str) -> dict:
         for func in scc["functions"]:
             func_to_scc[func] = scc["id"]
 
+    # Phase 6b: Return struct
+    return_struct = extract_return_struct(nodes, functions, nts)
+
+    # Phase 6c: Direct lexer calls
+    direct_lexer_calls = count_direct_lexer_calls(functions, nts, lexer)
+
     # Phase 7
     token_enum_info = detect_token_enum(functions, nts, enums, token_var)
 
@@ -728,6 +812,7 @@ def analyze(source_file: str, entry: str) -> dict:
             "self_recursive": nt_name in nt_callees,
             "scc_id": func_to_scc.get(nt_name),
             "token_comparisons": nt_comparisons.get(nt_name, []),
+            "direct_lexer_calls": direct_lexer_calls.get(nt_name, 0),
         }
 
     serializable_call_graph = {
@@ -742,6 +827,7 @@ def analyze(source_file: str, entry: str) -> dict:
             "token_variable": token_var,
             "token_type": token_type,
         },
+        "globals": globals_,
         "nonterminals": nonterminals,
         "call_graph": serializable_call_graph,
         "sccs": sccs,
@@ -751,6 +837,8 @@ def analyze(source_file: str, entry: str) -> dict:
             "constants": token_enum_info["constants"],
             "count": token_enum_info["count"],
         }
+    if return_struct:
+        result["return_struct"] = return_struct
     return result
 
 
