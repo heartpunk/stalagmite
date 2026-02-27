@@ -268,7 +268,7 @@ class TestMaxTokens:
 
 
 class TestEntrySym:
-    def test_symbolic_when_comparisons_and_direct_calls(self, tinyc_analysis):
+    def test_symbolic_by_default(self, tinyc_analysis):
         assert gh._entry_sym_mode(tinyc_analysis, "term") == "symbolic"
 
     def test_concrete_when_calls_first_nt(self, tinyc_analysis):
