@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from hypothesis import given, settings
+from hypothesis import given, settings, HealthCheck
 from hypothesis import strategies as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
@@ -40,7 +40,7 @@ def directed_graphs(draw, min_nodes=2, max_nodes=8):
 
 class TestSCCProperties:
     @given(directed_graphs())
-    @settings(max_examples=200)
+    @settings(max_examples=200, suppress_health_check=[HealthCheck.differing_executors])
     def test_every_node_in_exactly_one_scc(self, graph):
         sccs = ap.tarjan_scc(graph)
         all_nodes = set()
@@ -51,7 +51,7 @@ class TestSCCProperties:
         assert all_nodes == set(graph.keys())
 
     @given(directed_graphs())
-    @settings(max_examples=200)
+    @settings(max_examples=200, suppress_health_check=[HealthCheck.differing_executors])
     def test_scc_members_mutually_reachable(self, graph):
         sccs = ap.tarjan_scc(graph)
         for scc in sccs:
@@ -63,7 +63,7 @@ class TestSCCProperties:
                         f"{u} cannot reach {v} in SCC {scc}"
 
     @given(directed_graphs())
-    @settings(max_examples=200)
+    @settings(max_examples=200, suppress_health_check=[HealthCheck.differing_executors])
     def test_scc_is_maximal(self, graph):
         """No node outside an SCC is mutually reachable with all SCC members."""
         sccs = ap.tarjan_scc(graph)
@@ -88,14 +88,14 @@ class TestSCCProperties:
 
 class TestReachabilityProperties:
     @given(directed_graphs())
-    @settings(max_examples=200)
+    @settings(max_examples=200, suppress_health_check=[HealthCheck.differing_executors])
     def test_entry_always_reachable_from_itself(self, graph):
         entry = sorted(graph.keys())[0]
         reachable = ap.find_reachable(graph, entry)
         assert entry in reachable
 
     @given(directed_graphs())
-    @settings(max_examples=200)
+    @settings(max_examples=200, suppress_health_check=[HealthCheck.differing_executors])
     def test_reachable_set_is_closed(self, graph):
         """If f is reachable and f calls g, then g is reachable."""
         entry = sorted(graph.keys())[0]
@@ -105,13 +105,13 @@ class TestReachabilityProperties:
                 assert g in reachable
 
     @given(directed_graphs())
-    @settings(max_examples=200)
+    @settings(max_examples=200, suppress_health_check=[HealthCheck.differing_executors])
     def test_transitively_calls_reflexive(self, graph):
         for node in graph:
             assert ap.transitively_calls(graph, node, node)
 
     @given(directed_graphs())
-    @settings(max_examples=200)
+    @settings(max_examples=200, suppress_health_check=[HealthCheck.differing_executors])
     def test_reachable_subset_of_graph(self, graph):
         entry = sorted(graph.keys())[0]
         reachable = ap.find_reachable(graph, entry)
@@ -124,7 +124,7 @@ class TestReachabilityProperties:
 
 class TestNTMonotonicity:
     @given(directed_graphs(min_nodes=4, max_nodes=6), st.data())
-    @settings(max_examples=100)
+    @settings(max_examples=100, suppress_health_check=[HealthCheck.differing_executors])
     def test_adding_edges_preserves_nts(self, base_graph, data):
         """Adding edges to the call graph should only add NTs, never remove."""
         nodes = sorted(base_graph.keys())

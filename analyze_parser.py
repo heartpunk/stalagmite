@@ -597,7 +597,7 @@ def _extract_ref_info(node: dict) -> tuple[str, str] | None:
     if node.get("kind") == "DeclRefExpr":
         ref = node.get("referencedDecl", {})
         return (ref.get("name", ""), ref.get("kind", ""))
-    if node.get("kind") == "ImplicitCastExpr":
+    if node.get("kind") in ("ImplicitCastExpr", "ConstantExpr"):
         for child in node.get("inner", []):
             result = _extract_ref_info(child)
             if result:
