@@ -588,6 +588,113 @@ def _count_calls_to(node: dict, target: str) -> int:
 
 
 # ---------------------------------------------------------------------------
+# Phase 6d: Detect whether NT calls a callee before checking token variable
+# ---------------------------------------------------------------------------
+
+def detect_calls_first_nt(
+    functions: dict[str, dict],
+    nts: set[str],
+    token_var: str,
+    lexer: str,
+) -> dict[str, bool]:
+    """For each NT, determine if it calls another NT before comparing token_var.
+
+    Returns {nt_name: True if the NT's first action is calling another NT}.
+    This is used by the harness generator to decide entry sym mode:
+    NTs that call a callee first don't need symbolic entry sym.
+
+    Walks the body's statement list looking for the first "significant"
+    action: either a CallExpr to another NT, or a comparison involving
+    the token variable (if/switch on sym).
+    """
+    result = {}
+    for nt_name in nts:
+        body = functions[nt_name]["body"]
+        result[nt_name] = _first_action_is_nt_call(
+            body, nts - {nt_name}, token_var, lexer, functions,
+        )
+    return result
+
+
+def _first_action_is_nt_call(
+    node: dict,
+    other_nts: set[str],
+    token_var: str,
+    lexer: str,
+    functions: dict[str, dict],
+) -> bool:
+    """Check if the first significant action in node is calling another NT.
+
+    Walks through CompoundStmt children sequentially. For each child:
+    - If it contains a CallExpr to another NT → return True
+    - If it contains a comparison with token_var → return False
+    - If it's a DeclStmt (variable declaration), skip it
+    """
+    kind = node.get("kind", "")
+
+    if kind == "CompoundStmt":
+        for child in node.get("inner", []):
+            child_kind = child.get("kind", "")
+            # Skip declarations (e.g., node *x = new_node(...))
+            if child_kind == "DeclStmt":
+                # But check if the DeclStmt contains a call to another NT
+                if _contains_nt_call(child, other_nts):
+                    return True
+                continue
+            # Check this statement
+            has_nt_call = _contains_nt_call(child, other_nts)
+            has_token_check = _contains_token_check(child, token_var)
+            if has_nt_call and not has_token_check:
+                return True
+            if has_token_check:
+                return False
+            # If neither, continue to next statement
+        return False
+
+    return False
+
+
+def _contains_nt_call(node: dict, other_nts: set[str]) -> bool:
+    """Check if a subtree contains a CallExpr to any function in other_nts."""
+    if node.get("kind") == "CallExpr":
+        children = node.get("inner", [])
+        if children:
+            callee = _extract_callee_name(children[0])
+            if callee in other_nts:
+                return True
+    for child in node.get("inner", []):
+        if _contains_nt_call(child, other_nts):
+            return True
+    return False
+
+
+def _contains_token_check(node: dict, token_var: str) -> bool:
+    """Check if a subtree contains a comparison or switch on the token var."""
+    kind = node.get("kind", "")
+    if kind == "BinaryOperator" and node.get("opcode") in ("==", "!="):
+        refs = _collect_var_refs(node)
+        if token_var in refs:
+            return True
+    if kind == "SwitchStmt":
+        children = node.get("inner", [])
+        if children:
+            refs = _collect_var_refs(children[0])
+            if token_var in refs:
+                return True
+    if kind in ("IfStmt", "WhileStmt"):
+        # Check the condition (first child)
+        children = node.get("inner", [])
+        if children:
+            refs = _collect_var_refs(children[0])
+            if token_var in refs:
+                return True
+    for child in node.get("inner", []):
+        if _contains_token_check(child, token_var):
+            return True
+    return False
+
+
+# ---------------------------------------------------------------------------
 # Phase 7: Token enum detection
 # ---------------------------------------------------------------------------
 
@@ -783,6 +890,9 @@ def analyze(source_file: str, entry: str) -> dict:
     # Phase 6c: Direct lexer calls
     direct_lexer_calls = count_direct_lexer_calls(functions, nts, lexer)
 
+    # Phase 6d: Calls-first-NT detection
+    calls_first_nt = detect_calls_first_nt(functions, nts, token_var, lexer)
+
     # Phase 7
     token_enum_info = detect_token_enum(functions, nts, enums, token_var)
 
@@ -811,6 +921,7 @@ def analyze(source_file: str, entry: str) -> dict:
             "scc_id": func_to_scc.get(nt_name),
             "token_comparisons": nt_comparisons.get(nt_name, []),
             "direct_lexer_calls": direct_lexer_calls.get(nt_name, 0),
+            "calls_first_nt": calls_first_nt.get(nt_name, False),
         }
 
     serializable_call_graph = {

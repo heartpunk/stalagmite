@@ -231,13 +231,11 @@ class TestGenerateHarness:
         assert "entry_sym == ID" in h
 
     def test_concrete_entry_sym(self, tinyc_analysis):
-        """sum() calls term() first (no direct lexer calls from entry)."""
-        # sum has direct_lexer_calls=1 and token_comparisons, but callees exist
-        # Let's make a version where direct_lexer_calls=0 to test concrete
+        """NT with calls_first_nt=True uses concrete entry sym."""
         analysis = tinyc_analysis.copy()
         analysis["nonterminals"] = dict(analysis["nonterminals"])
         analysis["nonterminals"]["sum"] = dict(analysis["nonterminals"]["sum"])
-        analysis["nonterminals"]["sum"]["direct_lexer_calls"] = 0
+        analysis["nonterminals"]["sum"]["calls_first_nt"] = True
         h = gh.generate_harness(analysis, "sum")
         # Should use concrete entry sym
         assert "sym = ID;" in h
@@ -274,12 +272,12 @@ class TestEntrySym:
     def test_symbolic_when_comparisons_and_direct_calls(self, tinyc_analysis):
         assert gh._entry_sym_mode(tinyc_analysis, "term") == "symbolic"
 
-    def test_concrete_when_no_direct_calls(self, tinyc_analysis):
-        """NT with callees and no direct lexer calls -> concrete."""
+    def test_concrete_when_calls_first_nt(self, tinyc_analysis):
+        """NT with calls_first_nt=True -> concrete."""
         analysis = tinyc_analysis.copy()
         analysis["nonterminals"] = dict(analysis["nonterminals"])
         analysis["nonterminals"]["sum"] = dict(analysis["nonterminals"]["sum"])
-        analysis["nonterminals"]["sum"]["direct_lexer_calls"] = 0
+        analysis["nonterminals"]["sum"]["calls_first_nt"] = True
         assert gh._entry_sym_mode(analysis, "sum") == "concrete"
 
     def test_none_for_entry_with_lexer_calls(self, tinyc_analysis):

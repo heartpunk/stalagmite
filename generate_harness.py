@@ -69,9 +69,6 @@ def _struct_definition(analysis: dict) -> str:
     rs = analysis.get("return_struct")
     if not rs:
         return "/* no return struct found */"
-    fields = []
-    for f in rs["fields"]:
-        fields.append(f"    {f['type']} {f['name']};")
     return f"struct {rs['name']} {{ " + " ".join(
         f"{f['type']} {f['name']};" for f in rs["fields"]
     ) + " };"
@@ -157,33 +154,26 @@ def _entry_sym_mode(analysis: dict, nt_name: str) -> str:
     - 'symbolic': constrain entry sym to token_comparisons set
     - 'concrete': set entry sym to a concrete default (ID)
     - 'none': entry function calls next_sym itself (e.g., program)
+
+    Uses `calls_first_nt` from the analyzer to detect NTs that call a
+    callee before checking sym (sum, test, expr → concrete entry sym).
+    Falls back to a heuristic if the field is missing.
     """
     nt_info = analysis["nonterminals"][nt_name]
-    callees = nt_info["calls_nts"]
 
-    # If NT is the entry function and calls next_sym before any NT,
-    # entry sym doesn't need to be set (program pattern)
+    # If NT is the entry function and calls lexer directly, it sets sym itself
     if nt_name == analysis["entry_function"]:
-        # Check if function calls lexer directly — if so, it sets sym itself
         if nt_info.get("direct_lexer_calls", 0) > 0:
             return "none"
 
-    comparisons = nt_info.get("token_comparisons", [])
+    # If the analyzer tells us this NT calls another NT first, use concrete
+    if nt_info.get("calls_first_nt", False):
+        return "concrete"
 
-    # If NT has token comparisons at entry, use symbolic constrained
+    comparisons = nt_info.get("token_comparisons", [])
     if comparisons:
-        # Heuristic: if callees exist and the first thing the NT does is
-        # call a callee (not branch on sym), use concrete
-        # We approximate this: if calls_nts is non-empty and the NT has
-        # few comparisons relative to total tokens, and direct_lexer_calls == 0,
-        # it probably calls a callee first
-        non_self_callees = [c for c in callees if c != nt_name]
-        direct = nt_info.get("direct_lexer_calls", 0)
-        if non_self_callees and direct == 0:
-            return "concrete"
         return "symbolic"
 
-    # No comparisons — NT probably calls a callee first
     return "concrete"
 
 
@@ -199,10 +189,32 @@ def _enum_definition(analysis: dict) -> str:
     return "enum { " + ", ".join(names) + " };"
 
 
-def _globals_externs(analysis: dict) -> str:
-    """Build extern declarations for global variables."""
-    globals_ = analysis.get("globals", {})
+def _parser_globals(analysis: dict) -> dict[str, str]:
+    """Filter globals to those relevant to the parser (read/written by NTs).
+
+    The harness only needs extern declarations for globals that the parser
+    NTs and lexer actually reference: token variable, id_name, int_val, etc.
+    Code generation globals (object, here, globals, etc.) are excluded.
+    """
+    all_globals = analysis.get("globals", {})
     token_var = analysis["lexer"]["token_variable"]
+    lexer_func = analysis["lexer"]["function"]
+
+    # Always include the token variable
+    relevant = {token_var}
+
+    # Include globals referenced in the analyzer's read/write analysis
+    # Since the full read/write sets aren't in the JSON output, use a
+    # heuristic: include common parser side-effect globals
+    common_parser_globals = {"int_val", "id_name", token_var}
+    relevant |= common_parser_globals & set(all_globals)
+
+    return {k: v for k, v in all_globals.items() if k in relevant}
+
+
+def _globals_externs(analysis: dict) -> str:
+    """Build extern declarations for parser-relevant global variables."""
+    globals_ = _parser_globals(analysis)
     lines = []
     for name, type_str in sorted(globals_.items()):
         # Array types: "char[100]" -> "extern char name[100];"
