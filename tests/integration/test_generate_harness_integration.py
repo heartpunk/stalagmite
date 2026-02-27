@@ -255,6 +255,12 @@ class TestHarnessEntrySymMode:
         assert "klee_make_symbolic(&entry_sym" in h
         assert "klee_assume(entry_sym >= 0 && entry_sym <= EOI);" in h
 
+    def test_expr_symbolic_entry(self, generated):
+        """expr() branches on sym == ID — fully symbolic entry."""
+        h = (generated / "harnesses" / "expr_harness.c").read_text()
+        assert "klee_make_symbolic(&entry_sym" in h
+        assert "klee_assume(entry_sym >= 0 && entry_sym <= EOI);" in h
+
 
 class TestHarnessKindRange:
     """Generated harnesses use full [0, EOI] kind range (sound over-approx)."""
@@ -264,6 +270,7 @@ class TestHarnessKindRange:
         h = (generated / "harnesses" / f"{nt}_harness.c").read_text()
         # All stub kind constraints should use [0, 15] (= [0, EOI])
         kind_constraints = re.findall(r"stub_kind\[i\] >= (\d+) && \w+_stub_kind\[i\] <= (\d+)", h)
+        assert kind_constraints, f"{nt}: no kind constraints found"
         for lo, hi in kind_constraints:
             assert lo == "0", f"{nt}: kind lower bound should be 0, got {lo}"
             assert hi == "15", f"{nt}: kind upper bound should be 15 (EOI), got {hi}"
