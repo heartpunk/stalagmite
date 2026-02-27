@@ -158,14 +158,18 @@ def find_block(spines: list[list]) -> tuple[str, str] | None:
     if len(spines) < 2:
         return None
 
-    if not all(s and s[-1][0] == "SYM" for s in spines):
+    non_empty = [s for s in spines if s]
+    if not non_empty:
         return None
 
-    terminal_sym = spines[0][-1][1]
-    if not all(s[-1] == ("SYM", terminal_sym) for s in spines):
+    if not all(s[-1][0] == "SYM" for s in non_empty):
         return None
 
-    bodies = [s[:-1] for s in spines]
+    terminal_sym = non_empty[0][-1][1]
+    if not all(s[-1] == ("SYM", terminal_sym) for s in non_empty):
+        return None
+
+    bodies = [s[:-1] for s in non_empty]
 
     if not all(all(e[0] == "CALL" for e in body) for body in bodies):
         return None
@@ -178,7 +182,10 @@ def find_block(spines: list[list]) -> tuple[str, str] | None:
     if len(callees) > 1:
         return None
 
-    if not any(len(body) == 0 for body in bodies):
+    # Empty spines are 0-body cases (e.g. empty LBRA block where RBRA
+    # is consumed directly without a preceding SYM event).
+    has_zero_body = any(len(s) == 0 for s in spines) or any(len(b) == 0 for b in bodies)
+    if not has_zero_body:
         return None
 
     callee = callees.pop() if callees else None
@@ -217,7 +224,20 @@ def _spine_to_str(spine: list) -> str:
 
 def assemble_entry_group(entry_sym: object, prods: list[dict]) -> str:
     """Assemble EBNF for one group of productions sharing the same entry_sym."""
-    spines = [extract_spine(p) for p in prods]
+    # Monotonicity: find_repetition unions separators across all spines.
+    # Giving it spines from every event pattern (not just the representative)
+    # can only ADD separators, never remove them, because the separator set
+    # grows monotonically with the spine list.  This is safe: it strictly
+    # enriches the output without losing any previously-detected structure.
+    spines = []
+    for p in prods:
+        seen: set[tuple] = set()
+        for pat in p.get("all_event_patterns", [p["events"]]):
+            spine = extract_spine({"events": pat})
+            key = tuple(spine)
+            if key not in seen:
+                seen.add(key)
+                spines.append(spine)
     dispatched = any(entry_dispatched(p["events"]) for p in prods)
     prefix = (
         render_sym(entry_sym) + " "

@@ -381,6 +381,22 @@ class TestFindBlock:
             [("CALL", "x"), ("CALL", "x")],
         ]) is None
 
+    def test_empty_spine_is_zero_body(self):
+        result = find_block([[], [("CALL", "x"), ("SYM", 5)]])
+        assert result == ("x", "RBRA")
+
+    def test_empty_spine_with_multiple_bodies(self):
+        # 0-body (empty spine) + 1-body + 2-body
+        result = find_block([
+            [],
+            [("CALL", "x"), ("SYM", 5)],
+            [("CALL", "x"), ("CALL", "x"), ("SYM", 5)],
+        ])
+        assert result == ("x", "RBRA")
+
+    def test_all_empty_spines_returns_none(self):
+        assert find_block([[], []]) is None
+
 
 # ---------------------------------------------------------------------------
 # TestFindOptionality
@@ -503,6 +519,48 @@ class TestAssembleEntryGroup:
         ]
         result = assemble_entry_group(14, prods)
         assert result == "sum (LESS sum)?"
+
+    def test_block_pattern_empty_spine(self):
+        # Real KLEE trace: 0-body block [ENTRY:4, TOKEN:5, TOKEN:14] has no SYM
+        # event — RBRA consumed directly without while-loop body executing.
+        e0 = [["ENTRY", 4], ["TOKEN", 5], ["TOKEN", 14]]
+        e1 = [["ENTRY", 4], ["TOKEN", 9], ["SYM", 5], ["TOKEN", 14]]
+        e2 = [
+            ["ENTRY", 4], ["TOKEN", 5],
+            ["CALL", "statement"], ["SYM", 14],
+            ["CALL", "statement(self)"], ["SYM", 5], ["TOKEN", 8],
+        ]
+        prods = [
+            make_prod(4, [], e0),
+            make_prod(4, [], e1),
+            make_prod(4, ["statement", "statement(self)"], e2),
+        ]
+        result = assemble_entry_group(4, prods)
+        assert result == "LBRA statement* RBRA"
+
+    def test_repetition_all_event_patterns(self):
+        # The representative always picks PLUS, but MINUS exists in
+        # all_event_patterns for the 2-call prod.
+        e1 = [["ENTRY", 14], ["CALL", "term"], ["SYM", 15]]
+        e2_plus = [
+            ["ENTRY", 14], ["CALL", "term"], ["SYM", 8], ["TOKEN", 8],
+            ["CALL", "term"], ["SYM", 15],
+        ]
+        e2_minus = [
+            ["ENTRY", 14], ["CALL", "term"], ["SYM", 9], ["TOKEN", 9],
+            ["CALL", "term"], ["SYM", 15],
+        ]
+        e3 = [
+            ["ENTRY", 14], ["CALL", "term"], ["SYM", 9], ["TOKEN", 9],
+            ["CALL", "term"], ["SYM", 8], ["TOKEN", 8], ["CALL", "term"], ["SYM", 15],
+        ]
+        prods = [
+            make_prod(14, ["term"], e1),
+            make_prod(14, ["term", "term"], e2_plus, all_event_patterns=[e2_plus, e2_minus]),
+            make_prod(14, ["term", "term", "term"], e3),
+        ]
+        result = assemble_entry_group(14, prods)
+        assert result == "term ((PLUS | MINUS) term)*"
 
     def test_string_entry_sym_no_prefix(self):
         events = [["ENTRY", "program"], ["TOKEN", 14], ["CALL", "statement"], ["SYM", 15]]

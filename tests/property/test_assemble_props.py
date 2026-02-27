@@ -7,6 +7,7 @@ from assemble_grammar import (
     assemble_grammar,
     assemble_nt,
     classify_consumed,
+    extract_spine,
     find_block,
     find_optionality,
     find_repetition,
@@ -254,6 +255,42 @@ class TestAssembleGrammarProperties:
                     line.startswith(nt) and "::=" in line
                     for line in grammar.splitlines()
                 ), f"{nt} not found in grammar"
+
+
+class TestAllPatternSpines:
+    @given(
+        callee=callee_names,
+        sep1=terminal_syms,
+        sep2=terminal_syms,
+    )
+    @settings(
+        max_examples=60,
+        suppress_health_check=[HealthCheck.differing_executors],
+    )
+    def test_all_pattern_spines_superset_of_representative(self, callee, sep1, sep2):
+        """Spines from all event patterns are a superset of the representative spine."""
+        rep_events = [
+            ["ENTRY", 14], ["CALL", callee], ["SYM", sep1], ["TOKEN", sep1],
+            ["CALL", callee], ["SYM", 15],
+        ]
+        alt_events = [
+            ["ENTRY", 14], ["CALL", callee], ["SYM", sep2], ["TOKEN", sep2],
+            ["CALL", callee], ["SYM", 15],
+        ]
+        prod = {
+            "events": rep_events,
+            "all_event_patterns": [rep_events, alt_events],
+        }
+        rep_spine = extract_spine({"events": rep_events})
+        all_spines = []
+        seen: set[tuple] = set()
+        for pat in prod["all_event_patterns"]:
+            spine = extract_spine({"events": pat})
+            key = tuple(spine)
+            if key not in seen:
+                seen.add(key)
+                all_spines.append(spine)
+        assert rep_spine in all_spines
 
 
 class TestClassifyConsumedProperties:
