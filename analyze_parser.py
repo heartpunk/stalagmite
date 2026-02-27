@@ -568,14 +568,12 @@ def count_direct_lexer_calls(
     """
     result = {}
     for nt_name in nts:
-        count = _count_calls_to(functions[nt_name]["body"], lexer, functions)
+        count = _count_calls_to(functions[nt_name]["body"], lexer)
         result[nt_name] = count
     return result
 
 
-def _count_calls_to(
-    node: dict, target: str, functions: dict[str, dict],
-) -> int:
+def _count_calls_to(node: dict, target: str) -> int:
     """Count CallExpr nodes targeting a specific function in a subtree."""
     count = 0
     if node.get("kind") == "CallExpr":
@@ -585,7 +583,7 @@ def _count_calls_to(
             if callee_name == target:
                 count += 1
     for child in node.get("inner", []):
-        count += _count_calls_to(child, target, functions)
+        count += _count_calls_to(child, target)
     return count
 
 
