@@ -595,7 +595,6 @@ def detect_calls_first_nt(
     functions: dict[str, dict],
     nts: set[str],
     token_var: str,
-    lexer: str,
 ) -> dict[str, bool]:
     """For each NT, determine if it calls another NT before comparing token_var.
 
@@ -611,7 +610,7 @@ def detect_calls_first_nt(
     for nt_name in nts:
         body = functions[nt_name]["body"]
         result[nt_name] = _first_action_is_nt_call(
-            body, nts - {nt_name}, token_var, lexer, functions,
+            body, nts - {nt_name}, token_var,
         )
     return result
 
@@ -620,15 +619,14 @@ def _first_action_is_nt_call(
     node: dict,
     other_nts: set[str],
     token_var: str,
-    lexer: str,
-    functions: dict[str, dict],
 ) -> bool:
     """Check if the first significant action in node is calling another NT.
 
     Walks through CompoundStmt children sequentially. For each child:
-    - If it contains a CallExpr to another NT → return True
+    - If it's a DeclStmt containing an NT call → return True (e.g., x = sum())
+    - If it's a DeclStmt with no NT call → skip (e.g., node *x;)
+    - If it contains a CallExpr to another NT (no token check) → return True
     - If it contains a comparison with token_var → return False
-    - If it's a DeclStmt (variable declaration), skip it
     """
     kind = node.get("kind", "")
 
@@ -891,7 +889,7 @@ def analyze(source_file: str, entry: str) -> dict:
     direct_lexer_calls = count_direct_lexer_calls(functions, nts, lexer)
 
     # Phase 6d: Calls-first-NT detection
-    calls_first_nt = detect_calls_first_nt(functions, nts, token_var, lexer)
+    calls_first_nt = detect_calls_first_nt(functions, nts, token_var)
 
     # Phase 7
     token_enum_info = detect_token_enum(functions, nts, enums, token_var)
