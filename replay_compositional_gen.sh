@@ -12,7 +12,7 @@ COMMON="/stalagmite-host/subjects/__common__"
 DATA="/stalagmite/data"
 KLEE_INC="/stalagmite/klee/include"
 KLEE_LIB="/stalagmite/klee/build/lib"
-OUTPUT="/stalagmite-host"
+OUTPUT="/stalagmite-host/output_timed_tinyc_gen"
 
 gen_plugin_build() {
     cat <<'ENDSCRIPT'
@@ -198,7 +198,7 @@ ZSTD_PID=""
 FIFO="/tmp/${nt}_replay_fifo"
 rm -f "\$FIFO"
 mkfifo "\$FIFO"
-zstd -q -o "\$OUTFILE" < "\$FIFO" &
+zstd -qf -o "\$OUTFILE" < "\$FIFO" &
 ZSTD_PID=\$!
 exec 3>"\$FIFO"
 
@@ -252,7 +252,7 @@ ENDSCRIPT
 }
 
 # --- Build the full inner script ---
-inner_script="set -eo pipefail; exec 2>&1; which zstd >/dev/null 2>&1 || apt-get update -qq && apt-get install -y -qq zstd >/dev/null 2>&1; "
+inner_script="set -eo pipefail; exec 2>&1; which zstd >/dev/null 2>&1 || { apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq zstd >/dev/null 2>&1; }; "
 
 inner_script+="$(gen_plugin_build)"
 inner_script+="$(gen_compile_common)"

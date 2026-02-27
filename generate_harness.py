@@ -1039,7 +1039,7 @@ ZSTD_PID=""
 FIFO="/tmp/${nt}_replay_fifo"
 rm -f "\\$FIFO"
 mkfifo "\\$FIFO"
-zstd -q -o "\\$OUTFILE" < "\\$FIFO" &
+zstd -qf -o "\\$OUTFILE" < "\\$FIFO" &
 ZSTD_PID=\\$!
 exec 3>"\\$FIFO"
 
