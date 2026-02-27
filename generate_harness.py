@@ -151,13 +151,12 @@ def _stub_kind_range(analysis: dict, nt_name: str) -> tuple[int, int]:
 def _entry_sym_mode(analysis: dict, nt_name: str) -> str:
     """Determine entry sym mode: 'symbolic', 'concrete', or 'none'.
 
-    - 'symbolic': constrain entry sym to token_comparisons set
+    - 'symbolic': fully symbolic entry sym over [0, EOI] (no filtering)
     - 'concrete': set entry sym to a concrete default (ID)
     - 'none': entry function calls next_sym itself (e.g., program)
 
     Uses `calls_first_nt` from the analyzer to detect NTs that call a
     callee before checking sym (sum, test, expr → concrete entry sym).
-    Falls back to a heuristic if the field is missing.
     """
     nt_info = analysis["nonterminals"][nt_name]
 
@@ -170,11 +169,7 @@ def _entry_sym_mode(analysis: dict, nt_name: str) -> str:
     if nt_info.get("calls_first_nt", False):
         return "concrete"
 
-    comparisons = nt_info.get("token_comparisons", [])
-    if comparisons:
-        return "symbolic"
-
-    return "concrete"
+    return "symbolic"
 
 
 def _enum_definition(analysis: dict) -> str:
@@ -364,16 +359,9 @@ def generate_harness(analysis: dict, nt_name: str) -> str:
     consts = te.get("constants", {})
 
     if entry_mode == "symbolic":
-        comparisons = nt_info.get("token_comparisons", [])
         lines.append(f"    int entry_sym;")
         lines.append(f'    klee_make_symbolic(&entry_sym, sizeof(entry_sym), "entry_sym");')
-        if comparisons:
-            constraints = " ||\n        ".join(
-                f"entry_sym == {c}" for c in comparisons
-            )
-            lines.append(f"    klee_assume(")
-            lines.append(f"        {constraints}")
-            lines.append(f"    );")
+        lines.append(f"    klee_assume(entry_sym >= 0 && entry_sym <= EOI);")
         lines.append(f"")
 
     # Callee stub symbolic arrays

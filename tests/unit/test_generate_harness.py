@@ -224,11 +224,10 @@ class TestGenerateHarness:
         assert 'klee_warning("term() returned successfully")' in h
 
     def test_symbolic_entry_sym(self, tinyc_analysis):
-        """term() has token_comparisons and direct_lexer_calls > 0, so symbolic."""
+        """term() doesn't call first NT, so gets fully symbolic entry sym."""
         h = gh.generate_harness(tinyc_analysis, "term")
         assert "entry_sym" in h
-        assert "klee_assume(" in h
-        assert "entry_sym == ID" in h
+        assert "klee_assume(entry_sym >= 0 && entry_sym <= EOI);" in h
 
     def test_concrete_entry_sym(self, tinyc_analysis):
         """NT with calls_first_nt=True uses concrete entry sym."""
