@@ -343,6 +343,30 @@ class TestRunScript:
         assert "gen_self_recursive_nt_script" in script
         assert "__self_stub_expr" in script
 
+    def test_run_script_default_source_name(self, tinyc_analysis):
+        """Default source_name is derived as <stem>_symex."""
+        script = gh.generate_run_script(tinyc_analysis)
+        assert "tiny_orig_symex" in script
+
+    def test_run_script_symex_source_override(self, tinyc_analysis):
+        """--symex-source overrides the derived source name."""
+        script = gh.generate_run_script(tinyc_analysis, symex_source="tiny_symex")
+        assert "tiny_symex" in script
+        assert "tiny_orig_symex" not in script
+
+    def test_run_script_custom_subject_dir(self, tinyc_analysis):
+        script = gh.generate_run_script(
+            tinyc_analysis, subject_dir="/stalagmite-host/subjects/tinyc/gen",
+        )
+        assert "/stalagmite-host/subjects/tinyc/gen" in script
+
+    def test_run_script_custom_output_mount(self, tinyc_analysis):
+        script = gh.generate_run_script(
+            tinyc_analysis,
+            output_mount="/home/heartpunk/code/stalagmite/output_timed_tinyc_gen",
+        )
+        assert "output_timed_tinyc_gen" in script
+
 
 class TestReplayScript:
     def test_replay_script_has_shebang(self, tinyc_analysis):
@@ -356,6 +380,21 @@ class TestReplayScript:
     def test_replay_script_has_zstd(self, tinyc_analysis):
         script = gh.generate_replay_script(tinyc_analysis)
         assert "zstd" in script
+
+    def test_replay_script_default_source_name(self, tinyc_analysis):
+        script = gh.generate_replay_script(tinyc_analysis)
+        assert "tiny_orig_symex" in script
+
+    def test_replay_script_symex_source_override(self, tinyc_analysis):
+        script = gh.generate_replay_script(tinyc_analysis, symex_source="tiny_symex")
+        assert "tiny_symex" in script
+        assert "tiny_orig_symex" not in script
+
+    def test_replay_script_custom_subject_dir(self, tinyc_analysis):
+        script = gh.generate_replay_script(
+            tinyc_analysis, subject_dir="/stalagmite-host/subjects/tinyc/gen",
+        )
+        assert "/stalagmite-host/subjects/tinyc/gen" in script
 
 
 # ---------------------------------------------------------------------------
@@ -388,3 +427,22 @@ class TestGenerateAll:
         assert "harness:term" in generated
         assert "run_script" in generated
         assert "replay_script" in generated
+
+    def test_forwards_symex_source(self, tinyc_analysis, tmp_path):
+        gh.generate_all(tinyc_analysis, tmp_path, symex_source="tiny_symex")
+        run_script = (tmp_path / "run_compositional.sh").read_text()
+        replay_script = (tmp_path / "replay_compositional.sh").read_text()
+        assert "tiny_symex" in run_script
+        assert "tiny_orig_symex" not in run_script
+        assert "tiny_symex" in replay_script
+        assert "tiny_orig_symex" not in replay_script
+
+    def test_forwards_subject_dir(self, tinyc_analysis, tmp_path):
+        gh.generate_all(
+            tinyc_analysis, tmp_path,
+            subject_dir="/stalagmite-host/subjects/tinyc/gen",
+        )
+        run_script = (tmp_path / "run_compositional.sh").read_text()
+        replay_script = (tmp_path / "replay_compositional.sh").read_text()
+        assert "/stalagmite-host/subjects/tinyc/gen" in run_script
+        assert "/stalagmite-host/subjects/tinyc/gen" in replay_script

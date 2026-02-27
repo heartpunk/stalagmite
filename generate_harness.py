@@ -453,9 +453,10 @@ def generate_run_script(
     docker_image: str = "symbolic-grammar-mining",
     host_mount: str = "/home/heartpunk/code/stalagmite",
     output_mount: str = "/home/heartpunk/code/stalagmite/output_timed_tinyc",
+    symex_source: str | None = None,
 ) -> str:
     """Generate run_compositional.sh orchestration script."""
-    source_name = Path(analysis["source_file"]).stem + "_symex"
+    source_name = symex_source if symex_source else Path(analysis["source_file"]).stem + "_symex"
     nts = sorted(analysis["nonterminals"].keys())
 
     lines = []
@@ -478,8 +479,8 @@ def generate_run_script(
     # Include the function definitions inline
     lines.append(_gen_plugin_build_func(tools_dir))
     lines.append(_gen_compile_common_func(subject_dir, common_dir, klee_inc, source_name))
-    lines.append(_gen_nt_script_func(subject_dir, common_dir, klee_inc))
-    lines.append(_gen_self_recursive_nt_script_func(subject_dir, tools_dir, common_dir, klee_inc))
+    lines.append(_gen_nt_script_func(subject_dir, common_dir, klee_inc, source_name))
+    lines.append(_gen_self_recursive_nt_script_func(subject_dir, tools_dir, common_dir, klee_inc, source_name))
     lines.append(_gen_klee_run_func(data_dir, subject_dir))
 
     # Case dispatch
@@ -587,7 +588,7 @@ ENDSCRIPT
 """
 
 
-def _gen_nt_script_func(subject_dir: str, common_dir: str, klee_inc: str) -> str:
+def _gen_nt_script_func(subject_dir: str, common_dir: str, klee_inc: str, source_name: str) -> str:
     return """\
 gen_nt_script() {
     local nt="$1"; shift
@@ -625,7 +626,7 @@ clang-11 -emit-llvm -c -g -O0 \\\\
 
 echo "[link] Linking with --override..."
 llvm-link ${override_args} --override=${SUBJECT}/harnesses/${nt}_harness.bc \\\\
-    ${SUBJECT}/""" + "tiny_symex" + """_nomain.bc \\\\
+    ${SUBJECT}/""" + source_name + """_nomain.bc \\\\
     ${SUBJECT}/constraint_logger.bc \\\\
     ${SUBJECT}/common.bc \\\\
     -o ${SUBJECT}/${nt}_stubbed.bc
@@ -639,6 +640,7 @@ ENDSCRIPT
 
 def _gen_self_recursive_nt_script_func(
     subject_dir: str, tools_dir: str, common_dir: str, klee_inc: str,
+    source_name: str,
 ) -> str:
     return """\
 gen_self_recursive_nt_script() {
@@ -667,8 +669,8 @@ ENDSCRIPT
 echo "[opt] Redirecting self-recursive calls: ${self_spec}"
 opt-11 -load=${TOOLS}/redirect_recursion.so \\\\
     -redirect-recursion -rr-spec=${self_spec} \\\\
-    ${SUBJECT}/""" + "tiny_symex" + """_nomain.bc \\\\
-    -o ${SUBJECT}/""" + "tiny_symex" + """_redirected.bc
+    ${SUBJECT}/""" + source_name + """_nomain.bc \\\\
+    -o ${SUBJECT}/""" + source_name + """_redirected.bc
 
 echo "[compile] Self-stub: stubs/${self_stub_src}.c -> ${self_stub_name}()"
 clang-11 -emit-llvm -c -g -O0 \\\\
@@ -698,7 +700,7 @@ clang-11 -emit-llvm -c -g -O0 \\\\
 
 echo "[link] Linking (--override for harness+stubs, normal link for self-stub)..."
 llvm-link ${override_args} --override=${SUBJECT}/harnesses/${nt}_harness.bc \\\\
-    ${SUBJECT}/""" + "tiny_symex" + """_redirected.bc \\\\
+    ${SUBJECT}/""" + source_name + """_redirected.bc \\\\
     ${SUBJECT}/stubs/${self_stub_src}_self.bc \\\\
     ${SUBJECT}/constraint_logger.bc \\\\
     ${SUBJECT}/common.bc \\\\
@@ -762,9 +764,10 @@ def generate_replay_script(
     docker_image: str = "symbolic-grammar-mining",
     host_mount: str = "/home/heartpunk/code/stalagmite",
     output_mount: str = "/home/heartpunk/code/stalagmite/output_timed_tinyc",
+    symex_source: str | None = None,
 ) -> str:
     """Generate replay_compositional.sh script."""
-    source_name = Path(analysis["source_file"]).stem + "_symex"
+    source_name = symex_source if symex_source else Path(analysis["source_file"]).stem + "_symex"
     nts = sorted(analysis["nonterminals"].keys())
 
     lines = []
@@ -788,8 +791,8 @@ def generate_replay_script(
     # Function definitions
     lines.append(_gen_plugin_build_func(tools_dir))
     lines.append(_gen_replay_compile_common_func(subject_dir, common_dir, klee_inc, source_name))
-    lines.append(_gen_nt_replay_func(subject_dir, common_dir, klee_inc, klee_lib))
-    lines.append(_gen_self_recursive_nt_replay_func(subject_dir, tools_dir, common_dir, klee_inc, klee_lib))
+    lines.append(_gen_nt_replay_func(subject_dir, common_dir, klee_inc, klee_lib, source_name))
+    lines.append(_gen_self_recursive_nt_replay_func(subject_dir, tools_dir, common_dir, klee_inc, klee_lib, source_name))
     lines.append(_gen_replay_loop_func(data_dir, output_dir, subject_dir, klee_lib))
 
     # Case dispatch
@@ -881,6 +884,7 @@ ENDSCRIPT
 
 def _gen_nt_replay_func(
     subject_dir: str, common_dir: str, klee_inc: str, klee_lib: str,
+    source_name: str,
 ) -> str:
     return """\
 gen_nt_replay() {
@@ -917,7 +921,7 @@ clang-11 -emit-llvm -c -g -O0 \\\\
 
 echo "[link] llvm-link with --override..."
 llvm-link ${override_args} --override=${SUBJECT}/harnesses/${nt}_harness.bc \\\\
-    ${SUBJECT}/""" + "tiny_symex" + """_nomain.bc \\\\
+    ${SUBJECT}/""" + source_name + """_nomain.bc \\\\
     ${SUBJECT}/constraint_logger.bc \\\\
     ${SUBJECT}/common.bc \\\\
     -o ${SUBJECT}/${nt}_stubbed.bc
@@ -936,6 +940,7 @@ ENDSCRIPT
 
 def _gen_self_recursive_nt_replay_func(
     subject_dir: str, tools_dir: str, common_dir: str, klee_inc: str, klee_lib: str,
+    source_name: str,
 ) -> str:
     return """\
 gen_self_recursive_nt_replay() {
@@ -962,8 +967,8 @@ ENDSCRIPT
 echo "[opt] Redirecting self-recursive calls: ${self_spec}"
 opt-11 -load=${TOOLS}/redirect_recursion.so \\\\
     -redirect-recursion -rr-spec=${self_spec} \\\\
-    ${SUBJECT}/""" + "tiny_symex" + """_nomain.bc \\\\
-    -o ${SUBJECT}/""" + "tiny_symex" + """_redirected.bc
+    ${SUBJECT}/""" + source_name + """_nomain.bc \\\\
+    -o ${SUBJECT}/""" + source_name + """_redirected.bc
 
 echo "[compile] Self-stub: stubs/${self_stub_src}.c -> ${self_stub_name}()"
 clang-11 -emit-llvm -c -g -O0 \\\\
@@ -993,7 +998,7 @@ clang-11 -emit-llvm -c -g -O0 \\\\
 
 echo "[link] llvm-link (--override for harness+stubs, normal for self-stub)..."
 llvm-link ${override_args} --override=${SUBJECT}/harnesses/${nt}_harness.bc \\\\
-    ${SUBJECT}/""" + "tiny_symex" + """_redirected.bc \\\\
+    ${SUBJECT}/""" + source_name + """_redirected.bc \\\\
     ${SUBJECT}/stubs/${self_stub_src}_self.bc \\\\
     ${SUBJECT}/constraint_logger.bc \\\\
     ${SUBJECT}/common.bc \\\\
@@ -1093,10 +1098,15 @@ ENDSCRIPT
 # File output
 # ---------------------------------------------------------------------------
 
-def generate_all(analysis: dict, output_dir: Path) -> dict[str, Path]:
+def generate_all(
+    analysis: dict, output_dir: Path, **script_kwargs,
+) -> dict[str, Path]:
     """Generate all stubs, harnesses, and scripts to output_dir.
 
     Returns a mapping of logical name -> output path.
+
+    Any extra keyword arguments are forwarded to generate_run_script()
+    and generate_replay_script() (e.g. symex_source, subject_dir, …).
     """
     stubs_dir = output_dir / "stubs"
     harnesses_dir = output_dir / "harnesses"
@@ -1116,14 +1126,22 @@ def generate_all(analysis: dict, output_dir: Path) -> dict[str, Path]:
         harness_path.write_text(generate_harness(analysis, nt_name))
         generated[f"harness:{nt_name}"] = harness_path
 
+    # Filter kwargs to those accepted by each script generator
+    import inspect
+    run_params = set(inspect.signature(generate_run_script).parameters) - {"analysis"}
+    replay_params = set(inspect.signature(generate_replay_script).parameters) - {"analysis"}
+
+    run_kwargs = {k: v for k, v in script_kwargs.items() if k in run_params}
+    replay_kwargs = {k: v for k, v in script_kwargs.items() if k in replay_params}
+
     # Run script
     run_path = output_dir / "run_compositional.sh"
-    run_path.write_text(generate_run_script(analysis))
+    run_path.write_text(generate_run_script(analysis, **run_kwargs))
     generated["run_script"] = run_path
 
     # Replay script
     replay_path = output_dir / "replay_compositional.sh"
-    replay_path.write_text(generate_replay_script(analysis))
+    replay_path.write_text(generate_replay_script(analysis, **replay_kwargs))
     generated["replay_script"] = replay_path
 
     return generated
@@ -1149,6 +1167,27 @@ def main() -> None:
         "--entry",
         help="Entry function name (required if input is a C source file)",
     )
+    parser.add_argument(
+        "--symex-source",
+        help="Stem of the instrumented C source file (e.g. 'tiny_symex'). "
+             "Default: <source_stem>_symex",
+    )
+    parser.add_argument(
+        "--subject-dir",
+        help="Docker-side subject directory (default: /stalagmite-host/subjects/tinyc)",
+    )
+    parser.add_argument(
+        "--host-mount",
+        help="Host path to mount as /stalagmite-host (default: /home/heartpunk/code/stalagmite)",
+    )
+    parser.add_argument(
+        "--output-mount",
+        help="Host path for KLEE output (default: /home/heartpunk/code/stalagmite/output_timed_tinyc)",
+    )
+    parser.add_argument(
+        "--docker-image",
+        help="Docker image name (default: symbolic-grammar-mining)",
+    )
     args = parser.parse_args()
 
     input_path = Path(args.input)
@@ -1167,8 +1206,21 @@ def main() -> None:
               file=sys.stderr)
         sys.exit(1)
 
+    # Build script kwargs from CLI flags
+    script_kwargs: dict[str, str] = {}
+    if args.symex_source:
+        script_kwargs["symex_source"] = args.symex_source
+    if args.subject_dir:
+        script_kwargs["subject_dir"] = args.subject_dir
+    if args.host_mount:
+        script_kwargs["host_mount"] = args.host_mount
+    if args.output_mount:
+        script_kwargs["output_mount"] = args.output_mount
+    if args.docker_image:
+        script_kwargs["docker_image"] = args.docker_image
+
     output_dir = Path(args.output_dir)
-    generated = generate_all(analysis, output_dir)
+    generated = generate_all(analysis, output_dir, **script_kwargs)
 
     print(f"Generated {len(generated)} files in {output_dir}:")
     for name, path in sorted(generated.items()):
